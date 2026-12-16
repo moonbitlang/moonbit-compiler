@@ -129,13 +129,13 @@ let analyze_cases (ty : Stype.t) (cases : Typedtree.match_case list)
         process_pat ~db ~path pat1 ~pat_id:(0 :: pat_id) ~ok_cont
           ~fail_cont:(fun db ->
             process_pat ~db ~path pat2 ~pat_id:(1 :: pat_id) ~ok_cont ~fail_cont)
-    | Tpat_constant { c; _ } ->
+    | Tpat_constant { c; ty; _ } ->
         dispatch ~ok_cont ~fail_cont ~pat_id ~db
           (match c with
           | C_string str ->
               Db.eval_string_constant db path str ~check_match:true
-          | _ -> Db.eval_constant db path c)
-    | Tpat_range { lhs; rhs; inclusive; ty = _ } ->
+          | _ -> Db.eval_constant ~ty db path c)
+    | Tpat_range { lhs; rhs; inclusive; ty } ->
         let lo =
           match lhs with
           | Tpat_constant { c; _ } -> Some c
@@ -149,7 +149,7 @@ let analyze_cases (ty : Stype.t) (cases : Typedtree.match_case list)
           | _ -> assert false
         in
         dispatch ~ok_cont ~fail_cont ~pat_id ~db
-          (Db.eval_range db path lo hi ~inclusive)
+          (Db.eval_range ~ty db path lo hi ~inclusive)
     | Tpat_tuple { pats; _ } ->
         mark_reachable book pat_id;
         let rec go db pats index =

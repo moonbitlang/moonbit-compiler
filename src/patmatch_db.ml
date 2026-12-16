@@ -41,10 +41,9 @@ let make_result (self : t) (path : Path.t)
          }
     : static_eval_result)
 
-let eval_range self path lo hi ~inclusive =
+let eval_range ~ty self path lo hi ~inclusive =
   (make_result self path
-     ~info:
-       (StaticInfo.eval_range (Path.Map.find_opt self path) lo hi ~inclusive)
+     ~info:(StaticInfo.eval_range ~ty (Path.Map.find_opt self path) lo hi ~inclusive)
     : static_eval_result)
 
 let eval_constructor self path constr_tag ~used_error_subtyping =
@@ -209,9 +208,9 @@ let eval_string_literal (self : t) (path : Pat_path.t) (str : string)
        with For_sure_no -> For_sure_no)
     : static_eval_result)
 
-let eval_constant self path (constant : Constant.t) =
+let eval_constant ~ty self path (constant : Constant.t) =
   (make_result self path
-     ~info:(StaticInfo.eval_constant (Path.Map.find_opt self path) constant)
+     ~info:(StaticInfo.eval_constant ~ty (Path.Map.find_opt self path) constant)
     : static_eval_result)
 
 let eval_string_constant self path (str : string) ~check_match =

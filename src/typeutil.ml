@@ -761,6 +761,16 @@ let typing_func_def_tparam_binders ~(allow_private : bool)
    (tvar_env, !constraint_names)
     : Tvar_env.t * Typedtree.type_name list)
 
+(* OCaml accepts decimal and hexadecimal floats, but an integer in a
+   floating-point context can also be binary or octal. Convert it without
+   imposing a machine integer limit or rounding twice. *)
+let float_of_literal s =
+  match float_of_string_opt s with
+  | Some v -> v
+  | None ->
+      let decimal = Bigint.to_string (Bigint.of_string s) in
+      if decimal = "0" && s.[0] = '-' then -0.0 else float_of_string decimal
+
 let typing_constant ~(expect_ty : Stype.t option) (c : Syntax.constant) ~loc
     ~diagnostics =
   (let overflow c =
@@ -780,7 +790,7 @@ let typing_constant ~(expect_ty : Stype.t option) (c : Syntax.constant) ~loc
           overflow repr;
           (Stype.int16, C_int { v = 0l; repr = Some repr }))
         else (Stype.int16, C_int { v = Int32.of_int v; repr = Some repr })
-      else if v < 0 || v > 65536 then (
+      else if v < 0 || v > 65535 then (
         overflow repr;
         (Stype.uint16, C_int { v = 0l; repr = Some repr }))
       else (Stype.uint16, C_int { v = Int32.of_int v; repr = Some repr })
@@ -823,7 +833,7 @@ let typing_constant ~(expect_ty : Stype.t option) (c : Syntax.constant) ~loc
        | Const_bigint c ->
            (Stype.bigint, C_bigint { v = Bigint.of_string c; repr = Some c })
        | Const_double c ->
-           (Stype.double, C_double { v = float_of_string c; repr = Some c }))
+           (Stype.double, C_double { v = float_of_literal c; repr = Some c }))
    | Some expect_ty -> (
        match (Stype.type_repr expect_ty, c) with
        | _, Const_bool b -> (Stype.bool, C_bool b)
@@ -876,9 +886,9 @@ let typing_constant ~(expect_ty : Stype.t option) (c : Syntax.constant) ~loc
        | _, Const_bigint c ->
            (Stype.bigint, C_bigint { v = Bigint.of_string c; repr = Some c })
        | T_builtin T_float, (Const_double c | Const_int c) ->
-           (Stype.float, C_float { v = float_of_string c; repr = Some c })
+           (Stype.float, C_float { v = float_of_literal c; repr = Some c })
        | T_builtin T_double, Const_int c | _, Const_double c ->
-           (Stype.double, C_double { v = float_of_string c; repr = Some c })
+           (Stype.double, C_double { v = float_of_literal c; repr = Some c })
        | _, Const_int c -> (
            match Int32.of_string_opt c with
            | Some v -> (Stype.int, C_int { v; repr = Some c })

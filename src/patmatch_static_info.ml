@@ -109,9 +109,13 @@ module UInt64CaseSet = MakeIntCaseSet (UInt64)
 let full_arr_len = IntCaseSet.Diet.singleton 0l Int32.max_int
 
 let full_uchar =
-  IntCaseSet.Diet.singleton
-    (Int32.of_int (Uchar.to_int Uchar.min))
-    (Int32.of_int (Uchar.to_int Uchar.max))
+  (* Unicode scalar values exclude the surrogate interval. *)
+  let module D = IntCaseSet.Diet in
+  D.diff
+    (D.singleton
+       (Int32.of_int (Uchar.to_int Uchar.min))
+       (Int32.of_int (Uchar.to_int Uchar.max)))
+    (D.singleton 0xd800l 0xdfffl)
 
 let full_byte = IntCaseSet.Diet.singleton 0l 255l
 
@@ -153,10 +157,23 @@ type t =
   | Array of { arr_len : IntCaseSet.t }
   | Map of { fetched : ConstantSet.t; elem_ty : Stype.t }
 
-let full_by_constant = function
+(* Int16, UInt16 and Int share the C_int representation. Keep the
+   scrutinee's bounds when initializing a path and printing a missing case. *)
+let int_bounds ty =
+  match Stype.type_repr ty with
+  | T_builtin T_int16 -> (-32768l, 32767l)
+  | T_builtin T_uint16 -> (0l, 65535l)
+  | _ -> (Int32.min_int, Int32.max_int)
+
+let full_by_constant ?ty = function
   | Constant.C_bool _ -> Bool BoolDB.full
   | C_char _ -> Uchar full_uchar
-  | C_int _ -> Int IntCaseSet.full
+  | C_int _ -> (
+      match ty with
+      | None -> Int IntCaseSet.full
+      | Some ty ->
+          let lo, hi = int_bounds ty in
+          Int (IntCaseSet.Diet.singleton lo hi))
   | C_byte _ -> Byte full_byte
   | C_int64 _ -> Int64 Int64CaseSet.full
   | C_uint _ -> UInt UIntCaseSet.full
@@ -170,9 +187,11 @@ let full_by_constant = function
 
 let full_by_extensible_constr = ErrorConstr StringCaseSet.full
 
-let eval_constant self_opt constant =
+let eval_constant ?ty self_opt constant =
   (let self =
-     match self_opt with Some self -> self | None -> full_by_constant constant
+     match self_opt with
+     | Some self -> self
+     | None -> full_by_constant ?ty constant
    in
    match (self, constant) with
    | Bool cases, Constant.C_bool case -> (
@@ -265,15 +284,14 @@ let eval_constant self_opt constant =
    | _ -> For_sure_no
     : t Basic_case_set_intf.static_matching_result)
 
-let eval_range self_opt lo hi ~inclusive =
+let eval_range ~ty self_opt lo hi ~inclusive =
   (let self =
      match self_opt with
      | Some self -> self
      | None -> (
-         match lo with
-         | Some c -> full_by_constant c
-         | None -> (
-             match hi with Some c -> full_by_constant c | None -> assert false))
+         match (lo, hi) with
+         | Some c, _ | _, Some c -> full_by_constant ~ty c
+         | None, None -> assert false)
    in
    match self with
    | Uchar cases -> (
@@ -555,6 +573,7 @@ let synthesize_missing_case_pattern (db : t Pat_path.Map.t)
                      }))
          | None -> None)
      | Some (Int cases) ->
+         let min_value, max_value = int_bounds ty in
          pat_or
            (Iter.to_rev_list
               (Iter.map
@@ -563,11 +582,11 @@ let synthesize_missing_case_pattern (db : t Pat_path.Map.t)
                       pat_const (Const_int (Int32.to_string lo))
                     else
                       let lo =
-                        if Int32.equal lo Int32.min_int then pat_any
+                        if Int32.equal lo min_value then pat_any
                         else pat_const (Const_int (Int32.to_string lo))
                       in
                       let hi =
-                        if Int32.equal hi Int32.max_int then pat_any
+                        if Int32.equal hi max_value then pat_any
                         else
                           pat_const
                             (Const_int (Int32.to_string (Int32.succ hi)))
