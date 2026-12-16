@@ -276,12 +276,12 @@ let rec process_pat ~(global_env : Global_env.t) ~(ctx : transl_context)
         ~fail_cont:(fun ctx ->
           process_pat ~global_env ~ctx ~bindings ~path ~pat:pat2 ~ok_cont
             ~fail_cont)
-  | Tpat_constant { c; _ } -> (
+  | Tpat_constant { c; ty; _ } -> (
       let r =
         match c with
         | C_string str ->
             Db.eval_string_constant ctx.db path str ~check_match:false
-        | _ -> Db.eval_constant ctx.db path c
+        | _ -> Db.eval_constant ~ty ctx.db path c
       in
       match r with
       | For_sure_yes -> ok_cont ctx bindings
@@ -291,7 +291,7 @@ let rec process_pat ~(global_env : Global_env.t) ~(ctx : transl_context)
           let ifso = ok_cont (set_db ctx r.ok_db) bindings in
           let ifnot = fail_cont (set_db ctx r.fail_db) in
           make_constant_switch ~global_env c ~head ~ifso ~ifnot)
-  | Tpat_range { lhs; rhs; inclusive; ty = _ } -> (
+  | Tpat_range { lhs; rhs; inclusive; ty } -> (
       let lo =
         match lhs with
         | Tpat_constant { c; _ } -> Some c
@@ -304,7 +304,7 @@ let rec process_pat ~(global_env : Global_env.t) ~(ctx : transl_context)
         | Tpat_any _ -> None
         | _ -> assert false
       in
-      match Db.eval_range ctx.db path lo hi ~inclusive with
+      match Db.eval_range ~ty ctx.db path lo hi ~inclusive with
       | For_sure_yes -> ok_cont ctx bindings
       | For_sure_no -> fail_cont ctx
       | Uncertain r ->

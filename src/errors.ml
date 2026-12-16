@@ -640,7 +640,7 @@ let cannot_resolve_record ~labels ~loc =
 let ambiguous_record ~names ~loc =
   (let names = String.concat ", " names in
    let message =
-     ("Mutiple possible record types detected: " ^ names
+     ("Multiple possible record types detected: " ^ names
       ^ ", please add more annotation."
        : Stdlib.String.t)
    in
@@ -1436,15 +1436,11 @@ let loop_pat_arity_mismatch ~expected ~actual ~loc =
     : local_error)
 
 let continue_arity_mismatch ~expected ~actual ~loc =
-  (let message =
-     Stdlib.String.concat ""
-       [
-         "Current loop expects ";
-         Int.to_string expected;
-         " arguments, but `continue` is supplied with ";
-         Int.to_string actual;
-         " arguments";
-       ]
+  (let arguments n = if n = 1 then "argument" else "arguments" in
+   let message =
+     Printf.sprintf
+       "Current loop expects %d %s, but `continue` is supplied with %d %s"
+       expected (arguments expected) actual (arguments actual)
    in
    { message; loc; error_code = Error_code.continue_arity_mismatch }
     : local_error)
