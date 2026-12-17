@@ -25,9 +25,12 @@ let one = { hi = 0L; lo = 1L }
 let equal a b = a.hi = b.hi && a.lo = b.lo
 let ucompare = Int64.unsigned_compare
 let mask32 = 0xffffffffL
+let limit_signed_pos = { hi = Int64.max_int; lo = -1L }
+let limit_signed_neg_mag = { hi = Int64.min_int; lo = 0L }
+let limit_unsigned = { hi = -1L; lo = -1L }
 
 let make64 hi lo =
-  Int64.logor (Int64.shift_left (Int64.logand hi 0xffffffffL) 32) (Int64.logand lo mask32)
+  Int64.logor (Int64.shift_left hi 32) (Int64.logand lo mask32)
 
 let low32 x = Int64.logand x mask32
 let high32 x = Int64.shift_right_logical x 32
@@ -135,15 +138,8 @@ let shift_right_arithmetic a n =
     }
 
 let get_bit a i =
-  if i < 64 then
-    if Int64.equal (Int64.logand (Int64.shift_right_logical a.lo i) 1L) 1L
-    then true
-    else false
-  else
-    let i = i - 64 in
-    if Int64.equal (Int64.logand (Int64.shift_right_logical a.hi i) 1L) 1L
-    then true
-    else false
+  let limb = if i < 64 then a.lo else a.hi in
+  Int64.logand (Int64.shift_right_logical limb (i land 63)) 1L <> 0L
 
 let divmod_unsigned a b =
   if equal b zero then None
@@ -164,17 +160,14 @@ let abs a = if is_negative a then neg a else a
 
 let divmod_signed a b =
   if equal b zero then None
+  else if equal a limit_signed_neg_mag && equal b limit_unsigned then None
   else
-    let min_int = { hi = -0x8000000000000000L; lo = 0L } in
-    let neg_one = { hi = -1L; lo = -1L } in
-    if equal a min_int && equal b neg_one then None
-    else
-      match divmod_unsigned (abs a) (abs b) with
-      | None -> None
-      | Some (q, r) ->
-          let q = if is_negative a <> is_negative b then neg q else q in
-          let r = if is_negative a then neg r else r in
-          Some (q, r)
+    match divmod_unsigned (abs a) (abs b) with
+    | None -> None
+    | Some (q, r) ->
+        let q = if is_negative a <> is_negative b then neg q else q in
+        let r = if is_negative a then neg r else r in
+        Some (q, r)
 
 let div_unsigned a b =
   match divmod_unsigned a b with Some (q, _) -> Some q | None -> None
@@ -188,63 +181,55 @@ let div_signed a b =
 let rem_signed a b =
   match divmod_signed a b with Some (_, r) -> Some r | None -> None
 
-(* Multiplication and addition by small (< 2^30) values, with overflow
-   detection for parsing/formatting. *)
-let mul_add_small a m d =
-  let m = Int64.of_int m and d = Int64.of_int d in
-  let l0 = low32 a.lo and l1 = high32 a.lo in
-  let h0 = low32 a.hi and h1 = high32 a.hi in
-  let p0 = Int64.mul l0 m in
-  let r0 = Int64.logand p0 mask32 and c0 = Int64.shift_right_logical p0 32 in
-  let p1 = Int64.add (Int64.mul l1 m) c0 in
-  let r1 = Int64.logand p1 mask32 and c1 = Int64.shift_right_logical p1 32 in
-  let p2 = Int64.add (Int64.mul h0 m) c1 in
-  let r2 = Int64.logand p2 mask32 and c2 = Int64.shift_right_logical p2 32 in
-  let p3 = Int64.add (Int64.mul h1 m) c2 in
-  if ucompare p3 mask32 > 0 then None
-  else
-    let r3 = Int64.logand p3 mask32 in
-    let lo = make64 r1 r0 and hi = make64 r3 r2 in
-    let sum_lo = Int64.add lo d in
-    let carry = if ucompare sum_lo lo < 0 then 1L else 0L in
-    let sum_hi = Int64.add hi carry in
-    let overflow = carry = 1L && Int64.equal sum_hi 0L in
-    if overflow then None else Some { lo = sum_lo; hi = sum_hi }
-
-let parse_magnitude digits =
-  let rec go acc i =
-    if i >= Array.length digits then Some acc
-    else
-      match mul_add_small acc 1_000_000_000 digits.(i) with
-      | None -> None
-      | Some acc -> go acc (i + 1)
-  in
-  go zero 0
-
-let limit_signed_pos = { hi = 0x7fffffffffffffffL; lo = -1L }
-let limit_signed_neg_mag = { hi = -0x8000000000000000L; lo = 0L }
-let limit_unsigned = { hi = -1L; lo = -1L }
+(* Parse directly into four 32-bit limbs. Each carry is smaller than the
+   radix, so a 64-bit intermediate suffices even for hexadecimal input. *)
+let mul_add_small a radix digit =
+  let step limb carry = Int64.add (Int64.mul limb radix) (high32 carry) in
+  let p0 = Int64.add (Int64.mul (low32 a.lo) radix) (Int64.of_int digit) in
+  let p1 = step (high32 a.lo) p0 in
+  let p2 = step (low32 a.hi) p1 in
+  let p3 = step (high32 a.hi) p2 in
+  if high32 p3 <> 0L then None
+  else Some { hi = make64 p3 p2; lo = make64 p1 p0 }
 
 let of_string_opt ~signed s =
-  match Basic_bigint.of_string_opt s with
-  | None -> None
-  | Some b ->
-      let is_neg =
-        match b.sign with Basic_bigint.Neg -> true | Basic_bigint.Pos -> false
+  let len = String.length s in
+  let negative = len > 0 && s.[0] = '-' in
+  let start = if negative || (len > 0 && s.[0] = '+') then 1 else 0 in
+  let radix, start =
+    if start + 1 < len && s.[start] = '0' then
+      match s.[start + 1] with
+      | 'x' | 'X' -> (16, start + 2)
+      | 'o' | 'O' -> (8, start + 2)
+      | 'b' | 'B' -> (2, start + 2)
+      | _ -> (10, start)
+    else (10, start)
+  in
+  let limit =
+    if not signed then limit_unsigned
+    else if negative then limit_signed_neg_mag
+    else limit_signed_pos
+  in
+  let rec parse i acc =
+    if i = len then
+      if compare_unsigned acc limit > 0 then None
+      else Some (if negative then neg acc else acc)
+    else if s.[i] = '_' && i > start then parse (i + 1) acc
+    else
+      let digit =
+        match s.[i] with
+        | '0' .. '9' as c -> Char.code c - Char.code '0'
+        | 'a' .. 'f' as c -> Char.code c - Char.code 'a' + 10
+        | 'A' .. 'F' as c -> Char.code c - Char.code 'A' + 10
+        | _ -> radix
       in
-      if is_neg && not signed then None
-      else (
-        match parse_magnitude b.digits with
+      if digit >= radix then None
+      else
+        match mul_add_small acc (Int64.of_int radix) digit with
         | None -> None
-        | Some mag ->
-            if is_neg then
-              if compare_unsigned mag limit_signed_neg_mag > 0 then None
-              else Some (neg mag)
-            else
-              let limit =
-                if signed then limit_signed_pos else limit_unsigned
-              in
-              if compare_unsigned mag limit > 0 then None else Some mag)
+        | Some acc -> parse (i + 1) acc
+  in
+  if start = len || (negative && not signed) then None else parse start zero
 
 let divmod_small a d =
   let d = Int64.of_int d in
@@ -290,24 +275,4 @@ let to_string ~signed a =
 let of_int64_signed v =
   if Int64.compare v 0L < 0 then { hi = -1L; lo = v } else { hi = 0L; lo = v }
 
-let of_uint64 v = { hi = 0L; lo = v }
-
-let of_int32_signed v =
-  of_int64_signed (Int64.of_int32 v)
-
-let to_int64 v = v.lo
 let to_int32 v = Int64.to_int32 v.lo
-
-let to_float_unsigned a =
-  (* Convert through unsigned 32-bit chunks so that values with the high
-     bit set are not treated as negative by the OCaml conversion. *)
-  let h1 = Int64.to_float (high32 a.hi) in
-  let h0 = Int64.to_float (low32 a.hi) in
-  let l1 = Int64.to_float (high32 a.lo) in
-  let l0 = Int64.to_float (low32 a.lo) in
-  ((h1 *. 4294967296. +. h0) *. 18446744073709551616.)
-  +. ((l1 *. 4294967296.) +. l0)
-
-let to_float_signed a =
-  if is_negative a then -.to_float_unsigned (neg a)
-  else to_float_unsigned a

@@ -903,6 +903,10 @@ let prim_table =
       ("%i8_to_byte", Pconvert { from = I8; to_ = U8; kind = Convert });
       ("%i32_to_i8", Pconvert { from = I32; to_ = I8; kind = Convert });
       ("%i64_to_i8", Pconvert { from = I64; to_ = I8; kind = Convert });
+      ("%u32_to_i8", Pconvert { from = U32; to_ = I8; kind = Convert });
+      ("%u64_to_i8", Pconvert { from = U64; to_ = I8; kind = Convert });
+      ("%i128_to_i8", Pconvert { from = I128; to_ = I8; kind = Convert });
+      ("%u128_to_i8", Pconvert { from = U128; to_ = I8; kind = Convert });
       ("%byte_to_i8", Pconvert { from = U8; to_ = I8; kind = Convert });
       ("%i32_to_i128", Pconvert { from = I32; to_ = I128; kind = Convert });
       ("%i64_to_i128", Pconvert { from = I64; to_ = I128; kind = Convert });
@@ -1080,6 +1084,10 @@ let is_intrinsic (p : prim) = match p with Pintrinsic _ -> true | _ -> false
 
 let is_pure (prim : prim) =
   match prim with
+  (* Removing an unused result must preserve division and conversion traps. *)
+  | Parith { operand_type = I8 | I128 | U128; operator = Div | Mod }
+  | Pconvert { kind = Convert; from = F32 | F64; to_ = I128 | U128 } ->
+      false
   | Pfixedarray_length | Penum_field _ | Pnot | Pstringlength | Pstringequal
   | Pbytesequal | Pignore | Pidentity | Pmakebytes | Pbyteslength
   | Pfixedarray_make _

@@ -25,17 +25,18 @@ type builtin =
   | T_char
   | T_int
   | T_int16
-  | T_int8
   | T_int64
-  | T_int128
   | T_uint
   | T_uint16
   | T_uint64
-  | T_uint128
   | T_float
   | T_double
   | T_string
   | T_bytes
+  (* Keep the existing constructor tags stable in serialized packages. *)
+  | T_int8
+  | T_int128
+  | T_uint128
 
 let equal_builtin (a : builtin) (b : builtin) = a = b
 

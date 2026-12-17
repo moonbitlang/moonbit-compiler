@@ -775,25 +775,29 @@ let typing_constant ~(expect_ty : Stype.t option) (c : Syntax.constant) ~loc
       else (Stype.byte, C_byte { v; repr = Some repr })
        : Stype.t * Constant.t)
    in
-   let check_int8_literal v ~repr =
-     (if v < -128 || v > 127 then (
-        overflow repr;
-        (Stype.int8, C_int { v = 0l; repr = Some repr }))
-      else (Stype.int8, C_int { v = Int32.of_int v; repr = Some repr })
-       : Stype.t * Constant.t)
+   let check_int8_literal repr =
+     (* Parsing through a native int accepts large hex literals as negative. *)
+     let v =
+       match Int128.of_string_opt ~signed:true repr with
+       | Some x when Int128.compare_signed x (Int128.of_int64_signed (-128L)) >= 0
+                     && Int128.compare_signed x (Int128.of_int64_signed 127L) <= 0 ->
+           Int128.to_int32 x
+       | _ ->
+           overflow repr;
+           0l
+     in
+     (Stype.int8, Constant.C_int8 { v; repr = Some repr })
    in
-   let check_int128_literal c ~repr ~signed =
-     (match Int128.of_string_opt ~signed c with
-      | Some v ->
-          ( (if signed then Stype.int128 else Stype.uint128),
-            (if signed then C_int128 { v; repr = Some repr }
-             else C_uint128 { v; repr = Some repr }) )
-      | None ->
-          overflow repr;
-          ( (if signed then Stype.int128 else Stype.uint128),
-            (if signed then C_int128 { v = Int128.zero; repr = Some repr }
-             else C_uint128 { v = Int128.zero; repr = Some repr }) )
-       : Stype.t * Constant.t)
+   let check_int128_literal repr ~signed =
+     let v =
+       match Int128.of_string_opt ~signed repr with
+       | Some v -> v
+       | None ->
+           overflow repr;
+           Int128.zero
+     in
+     if signed then (Stype.int128, Constant.C_int128 { v; repr = Some repr })
+     else (Stype.uint128, Constant.C_uint128 { v; repr = Some repr })
    in
    let check_short_literal v ~repr ~signed =
      (if signed then
@@ -861,32 +865,23 @@ let typing_constant ~(expect_ty : Stype.t option) (c : Syntax.constant) ~loc
            | None ->
                overflow c;
                (Stype.byte, C_int { v = 0l; repr = Some c }))
-       | T_builtin T_int8, Const_int c -> (
-           match int_of_string_opt c with
-           | Some v -> check_int8_literal v ~repr:c
-           | None ->
-               overflow c;
-               (Stype.int8, C_int { v = 0l; repr = Some c }))
+       | T_builtin T_int8, Const_int c -> check_int8_literal c
        | T_builtin T_int16, Const_int c -> (
            match int_of_string_opt c with
            | Some v -> check_short_literal v ~repr:c ~signed:true
            | None ->
                overflow c;
                (Stype.int16, C_int { v = 0l; repr = Some c }))
-       | T_builtin T_int128, Const_int c ->
-           check_int128_literal c ~repr:c ~signed:true
-       | T_builtin T_uint128, Const_int c ->
-           check_int128_literal c ~repr:c ~signed:false
        | T_builtin T_uint16, Const_int c -> (
            match int_of_string_opt c with
            | Some v -> check_short_literal v ~repr:c ~signed:false
            | None ->
                overflow c;
                (Stype.uint16, C_int { v = 0l; repr = Some c }))
-       | T_builtin T_int128, Const_bigint c ->
-           check_int128_literal c ~repr:c ~signed:true
-       | T_builtin T_uint128, Const_bigint c ->
-           check_int128_literal c ~repr:c ~signed:false
+       | T_builtin T_int128, (Const_int c | Const_bigint c) ->
+           check_int128_literal c ~signed:true
+       | T_builtin T_uint128, (Const_int c | Const_bigint c) ->
+           check_int128_literal c ~signed:false
        | _, Const_byte c -> check_byte_literal c.byte_val ~repr:c.byte_repr
        | T_builtin T_uint, Const_int c | _, Const_uint c -> (
            match UInt32.of_string_opt c with
@@ -927,7 +922,7 @@ let typed_constant_to_syntax_constant = function
   | C_char c ->
       Const_char
         { char_val = c; char_repr = Basic_uchar_utils.uchar_to_string c }
-  | C_int { repr; v } -> (
+  | C_int8 { repr; v } | C_int { repr; v } -> (
       match repr with
       | Some repr -> Const_int repr
       | None -> Const_int (Int32.to_string v))
@@ -969,7 +964,7 @@ let typed_constant_to_syntax_constant = function
         | Some repr -> repr
         | None -> Int128.to_string ~signed:true v)
   | C_uint128 { v; repr } ->
-      Const_uint
+      Const_int
         (match repr with
         | Some repr -> repr
         | None -> Int128.to_string ~signed:false v)

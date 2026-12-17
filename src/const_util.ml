@@ -40,12 +40,7 @@ let rec eval_const_expr (expr : Typedtree.expr) ~diagnostics =
        match eval_const_expr target ~diagnostics with
        | Some c -> (
            match operand_type with
-           | I32 | I64 | F64 -> Constant.eval_negation c
-           | I128 -> Constant.eval_negation c
-           | I8 ->
-               Constant.eval_arith I8 Sub
-                 (Constant.C_int { v = 0l; repr = None })
-                 c
+           | I8 | I32 | I64 | I128 | F64 -> Constant.eval_negation c
            | I16 | F32 -> error `Unsupported loc_
            | U8 | U16 | U32 | U64 | U128 -> None)
        | _ -> None)

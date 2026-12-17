@@ -159,41 +159,25 @@ let try_specialize_op ~(op_info : Operators.operator_info) ~(ty_lhs : Stype.t)
           None)
   | _ -> None
 
-let try_specialize_prefix_op ~(op_name : string) ~(ty_self : Stype.t) ~loc =
-  (let builtin =
-     match Stype.type_repr ty_self with
-     | T_builtin ((T_int8 | T_int128) as b) -> Some b
-     | _ -> None
-   in
-   match (op_name, builtin) with
-   | "op_neg", Some b ->
-       let operand_type =
-         match b with
-         | T_int8 -> Primitive.I8
-         | T_int128 -> Primitive.I128
-         | _ -> assert false
-       in
-       let self_typ = Stype.tpath_of_builtin b in
-       let ty =
-         Builtin.type_arrow [ ty_self ] ty_self ~err_ty:None ~is_async:false
-       in
-       Some
-         (Typedtree.Texpr_ident
-            {
-              id =
-                {
-                  var_id =
-                    Ident.of_qual_ident
-                      (Qual_ident.meth ~self_typ ~name:"op_neg");
-                  loc_ = loc;
-                };
-              ty_args_ = [||];
-              arity_ = Some (Fn_arity.simple 1);
-              kind =
-                Prim (Parith { operator = Neg; operand_type });
-              ty;
-              loc_ = loc;
-            }
-           : Typedtree.expr)
-   | _ -> None
-    : Typedtree.expr option)
+let is_contextual_integer ty =
+  match Stype.type_repr ty with
+  | T_builtin (T_int8 | T_int128 | T_uint128) -> true
+  | _ -> false
+
+let try_specialize_prefix_op ~op_name ~ty_self ~loc =
+  let neg operand_type self_typ =
+    let id = Qual_ident.meth ~self_typ ~name:op_name in
+    let ty =
+      Builtin.type_arrow [ ty_self ] ty_self ~err_ty:None ~is_async:false
+    in
+    Some
+      (Typedtree.Texpr_ident
+         { id = { var_id = Ident.of_qual_ident id; loc_ = loc };
+           ty_args_ = [||]; arity_ = Some (Fn_arity.simple 1);
+           kind = Prim (Parith { operator = Neg; operand_type });
+           ty; loc_ = loc })
+  in
+  match (op_name, Stype.type_repr ty_self) with
+  | "op_neg", T_builtin T_int8 -> neg I8 Type_path.T_int8
+  | "op_neg", T_builtin T_int128 -> neg I128 Type_path.T_int128
+  | _ -> None

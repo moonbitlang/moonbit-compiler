@@ -176,14 +176,16 @@ let int8_popcnt_fn =
   fn "moonbit.int8.popcnt" ~params:[ p32 "x" ] ~results:[ vt_i32 ] ~locals:[]
     (lg "x" @> i32 255 @> instr Ast.I32_and @> instr Ast.I32_popcnt)
 
-let int8_div_fn =
-  fn "moonbit.int8.div" ~params:[ p32 "a"; p32 "b" ] ~results:[ vt_i32 ]
+let int8_divmod name op =
+  fn name ~params:[ p32 "a"; p32 "b" ] ~results:[ vt_i32 ]
     ~locals:[]
     ((lg "a" @> i32 (-128) @> instr Ast.I32_eq @> lg "b" @> i32 (-1)
       @> instr Ast.I32_eq @> instr Ast.I32_and
       @> W.if_ ~result_ty:[] ~then_:[ Ast.Unreachable ] ~else_:[] ())
-    @> lg "a" @> lg "b" @> instr Ast.I32_div_s
-    @> instr Ast.I32_extend_8_s)
+    @> lg "a" @> lg "b" @> instr op)
+
+let int8_div_fn = int8_divmod "moonbit.int8.div" Ast.I32_div_s
+let int8_rem_fn = int8_divmod "moonbit.int8.rem" Ast.I32_rem_s
 
 (* ---- shifts ---- *)
 
@@ -288,13 +290,6 @@ let lt_u_fn = cmp_fn "moonbit.int128.lt_u" Ast.I64_lt_u Ast.I64_lt_u
 let le_u_fn = cmp_fn "moonbit.int128.le_u" Ast.I64_lt_u Ast.I64_le_u
 let lt_s_fn = cmp_fn "moonbit.int128.lt_s" Ast.I64_lt_s Ast.I64_lt_u
 let le_s_fn = cmp_fn "moonbit.int128.le_s" Ast.I64_lt_s Ast.I64_le_u
-
-(* swapped variants *)
-let cmp_swap name hi_op lo_op =
-  fn name ~params:[ pref "b"; pref "a" ] ~results:[ vt_i32 ] ~locals:[]
-    (hi "a" @> hi "b" @> instr hi_op @> hi "a" @> hi "b"
-   @> instr Ast.I64_eq @> lo "a" @> lo "b" @> instr lo_op
-   @> instr Ast.I32_and @> instr Ast.I32_or)
 
 let gt_u_fn = cmp_fn "moonbit.int128.gt_u" Ast.I64_gt_u Ast.I64_gt_u
 let ge_u_fn = cmp_fn "moonbit.int128.ge_u" Ast.I64_gt_u Ast.I64_ge_u
@@ -420,47 +415,35 @@ let divmod_u name ~want_rem =
 let div_u_fn = divmod_u "moonbit.int128.div_u" ~want_rem:false
 let rem_u_fn = divmod_u "moonbit.int128.rem_u" ~want_rem:true
 
-let div_s_fn =
-  fn "moonbit.int128.div_s" ~params:[ pref "a"; pref "b" ]
-    ~results:[ vt_ref ]
-    ~locals:[ lref "aa"; lref "bb"; lref "q"; l32 "sign" ]
-    ((lo "a" @> i64 0L @> instr Ast.I64_eq @> hi "a"
-      @> i64 (-0x8000000000000000L)
+let divmod_s name ~want_rem =
+  let magnitude x =
+    is_neg x
+    @> W.if_ ~result_ty:[ vt_ref ]
+         ~then_:(lg x @> call "moonbit.int128.neg") ~else_:(lg x) ()
+  in
+  let unsigned =
+    if want_rem then "moonbit.int128.rem_u" else "moonbit.int128.div_u"
+  in
+  let negative =
+    if want_rem then is_neg "a"
+    else is_neg "a" @> is_neg "b" @> instr Ast.I32_xor
+  in
+  fn name ~params:[ pref "a"; pref "b" ] ~results:[ vt_ref ]
+    ~locals:[ lref "result" ]
+    (* Both signed operations trap on MIN / -1, including MIN % -1. *)
+    ((lo "a" @> i64 0L @> instr Ast.I64_eq @> hi "a" @> i64 Int64.min_int
       @> instr Ast.I64_eq @> instr Ast.I32_and @> lo "b" @> i64 (-1L)
       @> instr Ast.I64_eq @> hi "b" @> i64 (-1L) @> instr Ast.I64_eq
       @> instr Ast.I32_and @> instr Ast.I32_and
       @> W.if_ ~result_ty:[] ~then_:[ Ast.Unreachable ] ~else_:[] ())
-    @> (is_neg "a" @> is_neg "b" @> instr Ast.I32_xor @> ls "sign")
-    @> (is_neg "a"
-        @> W.if_ ~result_ty:[ vt_ref ]
-             ~then_:(lg "a" @> call "moonbit.int128.neg")
-             ~else_:(lg "a") () @> ls "aa")
-    @> (is_neg "b"
-        @> W.if_ ~result_ty:[ vt_ref ]
-             ~then_:(lg "b" @> call "moonbit.int128.neg")
-             ~else_:(lg "b") () @> ls "bb")
-    @> (lg "aa" @> lg "bb" @> call "moonbit.int128.div_u" @> ls "q")
-    @> (lg "sign"
-        @> W.if_ ~result_ty:[ vt_ref ]
-             ~then_:(lg "q" @> call "moonbit.int128.neg")
-             ~else_:(lg "q") ()))
+    @> magnitude "a" @> magnitude "b" @> call unsigned @> ls "result"
+    @> negative
+    @> W.if_ ~result_ty:[ vt_ref ]
+         ~then_:(lg "result" @> call "moonbit.int128.neg")
+         ~else_:(lg "result") ())
 
-let rem_s_fn =
-  fn "moonbit.int128.rem_s" ~params:[ pref "a"; pref "b" ]
-    ~results:[ vt_ref ] ~locals:[ lref "aa"; lref "bb"; lref "r" ]
-    ((is_neg "a"
-     @> W.if_ ~result_ty:[ vt_ref ]
-          ~then_:(lg "a" @> call "moonbit.int128.neg")
-          ~else_:(lg "a") () @> ls "aa")
-    @> (is_neg "b"
-        @> W.if_ ~result_ty:[ vt_ref ]
-             ~then_:(lg "b" @> call "moonbit.int128.neg")
-             ~else_:(lg "b") () @> ls "bb")
-    @> (lg "aa" @> lg "bb" @> call "moonbit.int128.rem_u" @> ls "r")
-    @> (is_neg "a"
-        @> W.if_ ~result_ty:[ vt_ref ]
-             ~then_:(lg "r" @> call "moonbit.int128.neg")
-             ~else_:(lg "r") ()))
+let div_s_fn = divmod_s "moonbit.int128.div_s" ~want_rem:false
+let rem_s_fn = divmod_s "moonbit.int128.rem_s" ~want_rem:true
 
 (* ---- conversions ---- *)
 
@@ -692,7 +675,7 @@ let zero_global =
 
 let fields =
   zero_global :: add_fn @ sub_fn @ neg_fn @ mulhi_fn @ mul_fn @ and_fn @ or_fn
-  @ xor_fn @ not_fn @ int8_clz_fn @ int8_ctz_fn @ int8_popcnt_fn @ int8_div_fn
+  @ xor_fn @ not_fn @ int8_clz_fn @ int8_ctz_fn @ int8_popcnt_fn @ int8_div_fn @ int8_rem_fn
   @ shl_fn @ shr_u_fn @ shr_s_fn @ eq_fn @ ne_fn @ lt_u_fn @ le_u_fn
   @ gt_u_fn @ ge_u_fn @ lt_s_fn @ le_s_fn @ gt_s_fn @ ge_s_fn
   @ compare_u_fn @ compare_s_fn @ clz_fn @ ctz_fn @ popcnt_fn @ div_u_fn

@@ -166,6 +166,7 @@ let make_range_if obj lo hi ~inclusive ~ifso ~ifnot =
   let constant_to_operand_type (c : Constant.t) =
     (match c with
      | C_int _ | C_char _ | C_byte _ -> I32
+     | C_int8 _ -> I8
      | C_uint _ -> U32
      | C_int64 _ -> I64
      | C_uint64 _ -> U64

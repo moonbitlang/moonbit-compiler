@@ -70,7 +70,7 @@ let alias_obj =
           | Cexpr_const
               {
                 c =
-                  (C_bool _ | C_char _ | C_int _ | C_int64 _ | C_double _) as c;
+                  (C_bool _ | C_char _ | C_int _ | C_int8 _ | C_int64 _ | C_double _) as c;
                 _;
               } ->
               Ident.Hash.add alias_tbl binder (Constant c);
@@ -132,7 +132,7 @@ let remove_let_alias (prog : Core.program) =
                   Cexpr_const
                     {
                       c =
-                        (C_bool _ | C_char _ | C_int _ | C_int64 _ | C_double _)
+                        (C_bool _ | C_char _ | C_int _ | C_int8 _ | C_int64 _ | C_double _)
                         as c;
                       _;
                     };

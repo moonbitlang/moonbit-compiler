@@ -197,8 +197,8 @@ let rec transl_expr ~name_hint ~mtype_defs ~addr_tbl ~type_defs ~object_methods
                let extra : Clam.get_item_extra =
                  let elem = Mtype.get_fixedarray_elem_exn arr_type in
                  if Mtype.is_uninit elem then Need_non_null_cast
-                 else if elem = T_int8 then Need_signed_info { signed = true }
-                 else if elem = T_int16 then Need_signed_info { signed = true }
+                 else if elem = T_int8 || elem = T_int16 then
+                   Need_signed_info { signed = true }
                  else if elem = T_uint16 then
                    Need_signed_info { signed = false }
                  else No_extra
@@ -662,11 +662,12 @@ let rec transl_expr ~name_hint ~mtype_defs ~addr_tbl ~type_defs ~object_methods
                  in
                  Lswitchstring
                    { obj; cases; default = go default; type_ = transl_type ty }
-             | (C_int _, _) :: _ ->
+             | ((C_int _ | C_int8 _), _) :: _ ->
                  let cases =
                    Lst.map cases (fun (c, action) ->
                        match[@warning "-fragile-match"] c with
-                       | C_int { v; repr = _ } -> (Int32.to_int v, go action)
+                       | C_int { v; _ } | C_int8 { v; _ } ->
+                           (Int32.to_int v, go action)
                        | _ -> assert false)
                  in
                  Lswitchint
@@ -681,7 +682,7 @@ let rec transl_expr ~name_hint ~mtype_defs ~addr_tbl ~type_defs ~object_methods
                  let equal =
                    match c with
                    | C_char _ -> Primitive.equal_char
-                   | C_int _ -> Primitive.equal_int
+                   | C_int _ | C_int8 _ -> Primitive.equal_int
                    | C_byte _ -> Primitive.equal_int
                    | C_int64 _ -> Primitive.equal_int64
                    | C_uint _ -> Primitive.equal_uint
@@ -1219,7 +1220,8 @@ let transl_top_item ~(mtype_defs : Mtype.defs) ~(addr_tbl : Addr_table.t)
            in
            match Clam_util.no_located expr with
            | Lconst
-               ((C_bool _ | C_char _ | C_int _ | C_int64 _ | C_double _) as c)
+               ((C_bool _ | C_char _ | C_int _ | C_int8 _ | C_int64 _
+                 | C_int128 _ | C_uint128 _ | C_double _) as c)
              ->
                { acc with globals = (name, Some c) :: acc.globals }
            | Lconst (C_string _ as c) when !Basic_config.use_js_builtin_string

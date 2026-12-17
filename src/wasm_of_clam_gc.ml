@@ -129,7 +129,7 @@ let zero (t : Ltype.t) =
    | Ref_any -> ref_null "any"
     : instr)
 
-let compile_convert_new (kind : Primitive.convert_kind)
+let compile_integer_convert (kind : Primitive.convert_kind)
     (from : Primitive.operand_type) (to_ : Primitive.operand_type)
     (rest : instr list) =
   let call128 name rest = call ("$moonbit.int128." ^ name) @: rest in
@@ -155,9 +155,8 @@ let compile_convert_new (kind : Primitive.convert_kind)
       | I8, F32 -> F32_convert_i32_s @: rest
       | I8, F64 -> F64_convert_i32_s @: rest
       | I8, I128 | I8, U128 -> call128 "from_i32_s" rest
-      | I32, I8 -> I32_extend_8_s @: rest
-      | I64, I8 -> I32_wrap_i64 @: I32_extend_8_s @: rest
-      | U8, I8 -> I32_extend_8_s @: rest
+      | (I32 | U32 | U8), I8 -> I32_extend_8_s @: rest
+      | (I64 | U64), I8 -> I32_wrap_i64 @: I32_extend_8_s @: rest
       | I32, (I128 | U128) -> call128 "from_i32_s" rest
       | U32, (I128 | U128) -> call128 "from_i32_u" rest
       | I64, (I128 | U128) -> call128 "from_i64_s" rest
@@ -221,29 +220,19 @@ let compilePrimitive (fn : Primitive.prim) (rest : instr list) =
    | Parith { operand_type = I8; operator } ->
        (match operator with
        | Div -> call "$moonbit.int8.div" @: rest
+       | Mod -> call "$moonbit.int8.rem" @: rest
        | _ ->
            let base = Wasmir_util.compile_arith I32 operator in
            base @: I32_extend_8_s @: rest)
-   | Parith { operand_type = I128; operator } ->
+   | Parith { operand_type = (I128 | U128) as ty; operator } ->
+       let suffix = if ty = I128 then "_s" else "_u" in
        let name =
          match operator with
          | Add -> "add"
          | Sub -> "sub"
          | Mul -> "mul"
-         | Div -> "div_s"
-         | Mod -> "rem_s"
-         | Neg -> "neg"
-         | Sqrt | Abs -> assert false
-       in
-       call ("$moonbit.int128." ^ name) @: rest
-   | Parith { operand_type = U128; operator } ->
-       let name =
-         match operator with
-         | Add -> "add"
-         | Sub -> "sub"
-         | Mul -> "mul"
-         | Div -> "div_u"
-         | Mod -> "rem_u"
+         | Div -> "div" ^ suffix
+         | Mod -> "rem" ^ suffix
          | Neg -> "neg"
          | Sqrt | Abs -> assert false
        in
@@ -253,7 +242,7 @@ let compilePrimitive (fn : Primitive.prim) (rest : instr list) =
    | Pconvert { kind; from; to_ }
      when from = I8 || to_ = I8 || from = I128 || to_ = I128 || from = U128
           || to_ = U128 ->
-       compile_convert_new kind from to_ rest
+       compile_integer_convert kind from to_ rest
    | Pconvert { kind; from; to_ } ->
        Wasmir_util.compile_convert kind from to_ rest
    | Pbitwise { operand_type = I8; operator } ->
@@ -266,7 +255,8 @@ let compilePrimitive (fn : Primitive.prim) (rest : instr list) =
        | Shr ->
            int_const 7 @: I32_and @: I32_shr_s @: I32_extend_8_s @: rest
        | _ -> Wasmir_util.compile_bitwise I32 operator (I32_extend_8_s @: rest))
-   | Pbitwise { operand_type = I128; operator } ->
+   | Pbitwise { operand_type = (I128 | U128) as ty; operator } ->
+       let suffix = if ty = I128 then "_s" else "_u" in
        let name =
          match operator with
          | Not -> "not"
@@ -274,21 +264,7 @@ let compilePrimitive (fn : Primitive.prim) (rest : instr list) =
          | Or -> "or"
          | Xor -> "xor"
          | Shl -> "shl"
-         | Shr -> "shr_s"
-         | Ctz -> "ctz"
-         | Clz -> "clz"
-         | Popcnt -> "popcnt"
-       in
-       call ("$moonbit.int128." ^ name) @: rest
-   | Pbitwise { operand_type = U128; operator } ->
-       let name =
-         match operator with
-         | Not -> "not"
-         | And -> "and"
-         | Or -> "or"
-         | Xor -> "xor"
-         | Shl -> "shl"
-         | Shr -> "shr_u"
+         | Shr -> "shr" ^ suffix
          | Ctz -> "ctz"
          | Clz -> "clz"
          | Popcnt -> "popcnt"
@@ -298,26 +274,16 @@ let compilePrimitive (fn : Primitive.prim) (rest : instr list) =
        Wasmir_util.compile_bitwise operand_type operator rest
    | Pcomparison { operand_type = I8; operator } ->
        Wasmir_util.compile_comparison I32 operator :: rest
-   | Pcomparison { operand_type = I128; operator } ->
+   | Pcomparison { operand_type = (I128 | U128) as ty; operator } ->
+       let suffix = if ty = I128 then "_s" else "_u" in
        let name =
          match operator with
          | Eq -> "eq"
          | Ne -> "ne"
-         | Lt -> "lt_s"
-         | Le -> "le_s"
-         | Gt -> "gt_s"
-         | Ge -> "ge_s"
-       in
-       call ("$moonbit.int128." ^ name) @: rest
-   | Pcomparison { operand_type = U128; operator } ->
-       let name =
-         match operator with
-         | Eq -> "eq"
-         | Ne -> "ne"
-         | Lt -> "lt_u"
-         | Le -> "le_u"
-         | Gt -> "gt_u"
-         | Ge -> "ge_u"
+         | Lt -> "lt" ^ suffix
+         | Le -> "le" ^ suffix
+         | Gt -> "gt" ^ suffix
+         | Ge -> "ge" ^ suffix
        in
        call ("$moonbit.int128." ^ name) @: rest
    | Pcomparison { operand_type; operator } ->
@@ -395,7 +361,7 @@ and compileExpr0 ~(tail : bool) ~ctx ~global_ctx ~type_defs (body : Clam.lambda)
    | Levent { expr; _ } -> got expr rest
    | Lconst constant -> (
        match constant with
-       | C_int i -> add_cst (Int32.to_int i.v) rest
+       | C_int { v; _ } | C_int8 { v; _ } -> add_cst (Int32.to_int v) rest
        | C_byte b -> add_cst b.v rest
        | C_int64 i ->
            let iv = i.v in
@@ -548,25 +514,25 @@ and compileExpr0 ~(tail : bool) ~ctx ~global_ctx ~type_defs (body : Clam.lambda)
        { fn = Parith { operand_type = I8; operator = Neg }; args = a :: [] } ->
        let a = gon a [] in
        int_const 0 @: a @> I32_sub @: I32_extend_8_s @: rest
-   | Lprim
-       { fn = Parith { operand_type = (I128 | U128); operator = Neg };
-         args = a :: [] } ->
-       let a = gon a [] in
-       a @> call "$moonbit.int128.neg" @: rest
+   | Lprim { fn = Pcompare ((I128 | U128) as ty); args } ->
+       (* A 128-bit literal needs two constants and struct.new. Pass each
+          argument directly to the helper, without duplicating instructions. *)
+       let name =
+         if ty = I128 then "$moonbit.int128.compare_s"
+         else "$moonbit.int128.compare_u"
+       in
+       gos_non_tail args (call name @: rest)
    | Lprim { fn = Pcompare operand_type; args = [ a1; a2 ] } ->
        let compile_compare (ty : Primitive.operand_type) x y rest =
          match ty with
-         | I32 -> x @: y @: I32_ge_s @: x @: y @: I32_le_s @: I32_sub @: rest
+         | I32 | I8 ->
+             x @: y @: I32_ge_s @: x @: y @: I32_le_s @: I32_sub @: rest
          | U32 -> x @: y @: I32_ge_u @: x @: y @: I32_le_u @: I32_sub @: rest
          | I64 -> x @: y @: I64_ge_s @: x @: y @: I64_le_s @: I32_sub @: rest
          | U64 -> x @: y @: I64_ge_u @: x @: y @: I64_le_u @: I32_sub @: rest
          | F32 -> x @: y @: F32_ge @: x @: y @: F32_le @: I32_sub @: rest
          | F64 -> x @: y @: F64_ge @: x @: y @: F64_le @: I32_sub @: rest
-         | I128 -> x @: y @: call "$moonbit.int128.compare_s" @: rest
-         | U128 -> x @: y @: call "$moonbit.int128.compare_u" @: rest
-         | I8 ->
-             x @: y @: I32_ge_s @: x @: y @: I32_le_s @: I32_sub @: rest
-         | U8 | U16 | I16 -> assert false
+         | I128 | U128 | U8 | U16 | I16 -> assert false
            [@@inline]
        in
        let compile_arg (arg : Clam.lambda) k =
@@ -583,8 +549,7 @@ and compileExpr0 ~(tail : bool) ~ctx ~global_ctx ~type_defs (body : Clam.lambda)
                | I64 | U64 -> I64
                | F32 -> F32
                | F64 -> F64
-               | I128 | U128 -> Ref { tid = Ltype.tid_int128 }
-               | U8 | U16 | I16 -> assert false
+               | I128 | U128 | U8 | U16 | I16 -> assert false
              in
              let tmp = Ident.fresh ~ty "tmp" in
              ctx +> tmp;
@@ -1084,7 +1049,8 @@ let compile (prog : Clam.prog) =
          | Some (C_char c) ->
              let i = Uchar.to_int c in
              global ~id (immut i32) [ int_const i ]
-         | Some (C_int { v; _ }) -> global ~id (immut i32) [ i32_const v ]
+         | Some (C_int { v; _ } | C_int8 { v; _ }) ->
+             global ~id (immut i32) [ i32_const v ]
          | Some (C_byte { v; _ }) ->
              global ~id (immut i32) [ i32_const (Int32.of_int v) ]
          | Some (C_int64 { v; _ }) -> global ~id (immut i64) [ i64_const v ]
@@ -1101,7 +1067,8 @@ let compile (prog : Clam.prog) =
              global ~id (immut ref_extern_) v
          | Some (C_int128 { v; _ }) | Some (C_uint128 { v; _ }) ->
              let (v : Basic_int128.t) = v in
-             global ~id (immut (ref_ ~id:Ltype.tid_int128 ())) [ i64_const v.lo; i64_const v.hi; struct_new Ltype.tid_int128 ]
+             global ~id (immut (ref_ ~id:Ltype.tid_int128 ()))
+               [ i64_const v.lo; i64_const v.hi; struct_new Ltype.tid_int128 ]
          | Some (C_bytes _) -> assert false
          | Some (C_bigint _) -> assert false
          | None -> (

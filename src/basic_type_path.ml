@@ -25,14 +25,11 @@ type t =
   | T_byte
   | T_char
   | T_int
-  | T_int8
   | T_int16
   | T_int64
-  | T_int128
   | T_uint
   | T_uint16
   | T_uint64
-  | T_uint128
   | T_float
   | T_double
   | T_string
@@ -43,6 +40,10 @@ type t =
   | T_bytes
   | T_ref
   | T_error
+  (* Keep the existing constructor tags stable in serialized packages. *)
+  | T_int8
+  | T_int128
+  | T_uint128
   | Toplevel of { pkg : string; id : string }
   | T_local of { toplevel_id : toplevel_id; name : string }
   | Tuple of int

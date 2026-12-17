@@ -2827,6 +2827,7 @@ let ghost_loc_ = Rloc.no_location
 let const ?(loc = ghost_loc_) (c : constant) =
   (let ty =
      match c with
+     | C_int8 _ -> Mtype.T_int8
      | C_int _ -> Mtype.T_int
      | C_byte _ -> Mtype.T_byte
      | C_int64 _ -> T_int64

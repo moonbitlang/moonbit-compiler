@@ -325,11 +325,15 @@ let check_match ~(diagnostics : Local_diagnostics.t) (ty : Stype.t)
   in
   (if Vec.length missing_case_patterns > 0 && not only_check_unused_pat then
      let has_guard = Lst.exists cases (fun { guard; _ } -> guard <> None) in
+     let hint_cases =
+       List.filter_map
+         (function
+           | Parsing_syntax.Ppat_constant { c = Const_int n; _ } -> Some n
+           | _ -> None)
+         (Vec.to_list missing_case_patterns)
+     in
      Local_diagnostics.add_warning diagnostics
-       {
-         kind = Partial_match { hint_cases = [ "" ]; is_let_match; has_guard };
-         loc;
-       });
+       { kind = Partial_match { hint_cases; is_let_match; has_guard }; loc });
   (match catch_all_loc with
   | None -> ()
   | Some loc ->

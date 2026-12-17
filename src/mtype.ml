@@ -36,18 +36,19 @@ type t =
   | T_bool
   | T_unit
   | T_byte
-  | T_int8
   | T_int16
   | T_uint16
   | T_int64
-  | T_int128
   | T_uint
   | T_uint64
-  | T_uint128
   | T_float
   | T_double
   | T_string
   | T_bytes
+  (* Keep the existing constructor tags stable in serialized packages. *)
+  | T_int8
+  | T_int128
+  | T_uint128
   | T_optimized_option of { elem : t }
   | T_func of { params : t list; return : t }
   | T_raw_func of { params : t list; return : t }
