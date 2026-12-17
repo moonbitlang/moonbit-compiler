@@ -86,12 +86,14 @@ struct
   let eval_range (self : Diet.t) (lo : Elt.t option) (hi : Elt.t option)
       ~inclusive =
     (let lo = Option.value lo ~default:Elt.min_int in
-     let hi =
+     let covered =
        match hi with
-       | None -> Elt.max_int
-       | Some hi -> if inclusive then hi else Elt.pred hi
+       | Some hi when Elt.compare lo hi > 0 || (not inclusive && Elt.equal lo hi) ->
+           Diet.empty
+       | Some hi -> Diet.singleton lo (if inclusive then hi else Elt.pred hi)
+       | None -> Diet.singleton lo Elt.max_int
      in
-     let fail_db = Diet.diff self (Diet.singleton lo hi) in
+     let fail_db = Diet.diff self covered in
      let ok_db = Diet.diff self fail_db in
      match (Diet.is_empty ok_db, Diet.is_empty fail_db) with
      | true, true -> assert false
@@ -100,6 +102,32 @@ struct
      | false, false -> Uncertain { ok_db; fail_db }
       : Diet.t Basic_case_set_intf.static_matching_result)
 end
+
+module Int8CaseSet = MakeIntCaseSet (struct
+  include Int32
+  let min_int = -128l
+  let max_int = 127l
+end)
+
+module Int128 = struct
+  include Basic_int128
+  let pred x = sub x one
+  let succ x = add x one
+end
+
+module Int128CaseSet = MakeIntCaseSet (struct
+  include Int128
+  let compare = compare_signed
+  let min_int = limit_signed_neg_mag
+  let max_int = limit_signed_pos
+end)
+
+module UInt128CaseSet = MakeIntCaseSet (struct
+  include Int128
+  let compare = compare_unsigned
+  let min_int = zero
+  let max_int = limit_unsigned
+end)
 
 module IntCaseSet = MakeIntCaseSet (Int32)
 module UIntCaseSet = MakeIntCaseSet (UInt32)
@@ -138,6 +166,9 @@ module ConstantSet = Basic_setf.Make (Constant)
 type t =
   | Bool of BoolDB.t
   | Uchar of IntCaseSet.t
+  | Int8 of Int8CaseSet.t
+  | Int128 of Int128CaseSet.t
+  | UInt128 of UInt128CaseSet.t
   | Int of IntCaseSet.t
   | Byte of IntCaseSet.t
   | UInt of UIntCaseSet.t
@@ -156,6 +187,9 @@ type t =
 let full_by_constant = function
   | Constant.C_bool _ -> Bool BoolDB.full
   | C_char _ -> Uchar full_uchar
+  | C_int8 _ -> Int8 Int8CaseSet.full
+  | C_int128 _ -> Int128 Int128CaseSet.full
+  | C_uint128 _ -> UInt128 UInt128CaseSet.full
   | C_int _ -> Int IntCaseSet.full
   | C_byte _ -> Byte full_byte
   | C_int64 _ -> Int64 Int64CaseSet.full
@@ -169,6 +203,14 @@ let full_by_constant = function
   | C_bytes _ -> Bytes StringCaseSet.full
 
 let full_by_extensible_constr = ErrorConstr StringCaseSet.full
+
+let map_cases wrap (result : _ Basic_case_set_intf.static_matching_result) =
+  (match result with
+   | For_sure_yes -> For_sure_yes
+   | For_sure_no -> For_sure_no
+   | Uncertain { ok_db; fail_db } ->
+       Uncertain { ok_db = wrap ok_db; fail_db = wrap fail_db }
+    : t Basic_case_set_intf.static_matching_result)
 
 let eval_constant self_opt constant =
   (let self =
@@ -187,6 +229,12 @@ let eval_constant self_opt constant =
        | For_sure_no -> For_sure_no
        | Uncertain { ok_db; fail_db } ->
            Uncertain { ok_db = Uchar ok_db; fail_db = Uchar fail_db })
+   | Int8 cases, C_int8 case ->
+       map_cases (fun s -> Int8 s) (Int8CaseSet.eval cases case.v)
+   | Int128 cases, C_int128 case ->
+       map_cases (fun s -> Int128 s) (Int128CaseSet.eval cases case.v)
+   | UInt128 cases, C_uint128 case ->
+       map_cases (fun s -> UInt128 s) (UInt128CaseSet.eval cases case.v)
    | Int cases, C_int case -> (
        match IntCaseSet.eval cases case.v with
        | For_sure_yes -> For_sure_yes
@@ -308,6 +356,18 @@ let eval_range self_opt lo hi ~inclusive =
        | For_sure_no -> For_sure_no
        | Uncertain { ok_db; fail_db } ->
            Uncertain { ok_db = Byte ok_db; fail_db = Byte fail_db })
+   | Int8 cases ->
+       let bound = function Some (Constant.C_int8 { v; _ }) -> Some v | _ -> None in
+       map_cases (fun s -> Int8 s)
+         (Int8CaseSet.eval_range cases (bound lo) (bound hi) ~inclusive)
+   | Int128 cases ->
+       let bound = function Some (Constant.C_int128 { v; _ }) -> Some v | _ -> None in
+       map_cases (fun s -> Int128 s)
+         (Int128CaseSet.eval_range cases (bound lo) (bound hi) ~inclusive)
+   | UInt128 cases ->
+       let bound = function Some (Constant.C_uint128 { v; _ }) -> Some v | _ -> None in
+       map_cases (fun s -> UInt128 s)
+         (UInt128CaseSet.eval_range cases (bound lo) (bound hi) ~inclusive)
    | Int cases -> (
        let lo =
          match lo with Some (C_int { v; repr = _ }) -> Some v | _ -> None
@@ -522,6 +582,11 @@ let synthesize_missing_case_pattern (db : t Pat_path.Map.t)
                  (Ppat_or { pat1; pat2; loc_ = Loc.no_location }
                    : Syntax.pattern)))
    in
+   let missing_integer to_string iter =
+     match Iter.head iter with
+     | Some (lo, _) -> Some (pat_const (Const_int (to_string lo)))
+     | None -> None
+   in
    let arr_len_is_full db =
      IntCaseSet.Diet.is_empty (IntCaseSet.Diet.diff full_arr_len db)
    in
@@ -554,6 +619,14 @@ let synthesize_missing_case_pattern (db : t Pat_path.Map.t)
                          String.escaped (Basic_uchar_utils.uchar_to_string c);
                      }))
          | None -> None)
+     | Some (Int8 cases) ->
+         missing_integer Int32.to_string (Int8CaseSet.Diet.iter_range cases)
+     | Some (Int128 cases) ->
+         missing_integer (Int128.to_string ~signed:true)
+           (Int128CaseSet.Diet.iter_range cases)
+     | Some (UInt128 cases) ->
+         missing_integer (Int128.to_string ~signed:false)
+           (UInt128CaseSet.Diet.iter_range cases)
      | Some (Int cases) ->
          pat_or
            (Iter.to_rev_list

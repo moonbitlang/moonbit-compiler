@@ -83,8 +83,9 @@ module All_types = struct
   let find_type_by_path_aux ~pkgs ~builtin_types ~toplevel_types
       (p : Type_path.t) =
     (match p with
-     | T_unit | T_bool | T_byte | T_int16 | T_uint16 | T_char | T_int | T_int64
-     | T_uint | T_uint64 | T_float | T_double | T_string | T_option | T_result
+     | T_unit | T_bool | T_byte | T_int8 | T_int16 | T_uint16 | T_int128
+     | T_uint128 | T_char | T_int | T_int64 | T_uint | T_uint64 | T_float
+     | T_double | T_string | T_option | T_result
      | T_error_value_result | T_fixedarray | T_bytes | T_ref | T_error ->
          Typing_info.find_type builtin_types (Type_path_util.name p)
      | Toplevel { pkg; id } ->
@@ -127,8 +128,9 @@ module All_types = struct
   let find_trait_by_path_aux ~pkgs ~toplevel_types ~builtin_types
       (p : Type_path.t) =
     (match p with
-     | T_unit | T_bool | T_byte | T_int16 | T_uint16 | T_char | T_int | T_int64
-     | T_uint | T_uint64 | T_float | T_double | T_string | T_option | T_result
+     | T_unit | T_bool | T_byte | T_int8 | T_int16 | T_uint16 | T_int128
+     | T_uint128 | T_char | T_int | T_int64 | T_uint | T_uint64 | T_float
+     | T_double | T_string | T_option | T_result
      | T_error_value_result | T_fixedarray | T_bytes | T_ref | T_error ->
          Typing_info.find_trait builtin_types (Type_path_util.name p)
      | Toplevel { pkg; id } when pkg = !Basic_config.current_package ->
@@ -163,8 +165,11 @@ module All_types = struct
                         | "Unit" -> `Predef Stype.unit
                         | "Bool" -> `Predef Stype.bool
                         | "Byte" -> `Predef Stype.byte
+                        | "Int8" -> `Predef Stype.int8
                         | "Int16" -> `Predef Stype.int16
+                        | "Int128" -> `Predef Stype.int128
                         | "UInt16" -> `Predef Stype.uint16
+                        | "UInt128" -> `Predef Stype.uint128
                         | "Char" -> `Predef Stype.char
                         | "Int" -> `Predef Stype.int
                         | "Int64" -> `Predef Stype.int64
@@ -693,8 +698,11 @@ let labels_of_record (env : t) (ty : Stype.t) ~loc
    | T_builtin T_unit -> not_a_record "Unit"
    | T_builtin T_bool -> not_a_record "Bool"
    | T_builtin T_byte -> not_a_record "Byte"
+   | T_builtin T_int8 -> not_a_record "Int8"
    | T_builtin T_int16 -> not_a_record "Int16"
+   | T_builtin T_int128 -> not_a_record "Int128"
    | T_builtin T_uint16 -> not_a_record "Uint16"
+   | T_builtin T_uint128 -> not_a_record "UInt128"
    | T_builtin T_char -> not_a_record "Char"
    | T_builtin T_int -> not_a_record "Int"
    | T_builtin T_int64 -> not_a_record "Int64"
@@ -754,8 +762,11 @@ let constrs_of_variant (env : t) (ty : Stype.t) ~loc ~creating_value =
    | T_builtin T_unit -> not_a_variant "unit"
    | T_builtin T_bool -> not_a_variant "bool"
    | T_builtin T_byte -> not_a_variant "byte"
+   | T_builtin T_int8 -> not_a_variant "int8"
    | T_builtin T_int16 -> not_a_variant "int16"
+   | T_builtin T_int128 -> not_a_variant "int128"
    | T_builtin T_uint16 -> not_a_variant "uint16"
+   | T_builtin T_uint128 -> not_a_variant "uint128"
    | T_builtin T_char -> not_a_variant "char"
    | T_builtin T_int -> not_a_variant "int"
    | T_builtin T_int64 -> not_a_variant "int64"

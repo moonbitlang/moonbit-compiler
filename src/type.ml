@@ -246,8 +246,11 @@ let classify_as_builtin (t : Stype.t) =
       | T_double -> `Double
       | T_char -> `Char
       | T_byte -> `Byte
+      | T_int8 -> `Int8
       | T_int16 -> `Int16
+      | T_int128 -> `Int128
       | T_uint16 -> `UInt16
+      | T_uint128 -> `UInt128
       | T_string | T_unit | T_bool | T_bytes -> `Other)
   | _ -> `Other
 
@@ -325,7 +328,10 @@ let is_array_like ty =
   | T_builtin T_double
   | T_builtin T_unit
   | T_builtin T_bool
+  | T_builtin T_int8
   | T_builtin T_int16
+  | T_builtin T_int128
   | T_builtin T_uint16
+  | T_builtin T_uint128
   | Tparam _ | Tvar _ | T_blackhole | Tarrow _ | T_trait _ ->
       false

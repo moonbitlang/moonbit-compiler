@@ -22,6 +22,7 @@ type int_kind =
   | I32_Bool
   | I32_Unit
   | I32_Byte
+  | I32_Int8
   | I32_Int16
   | I32_UInt16
   | I32_Tag
@@ -37,6 +38,7 @@ include struct
      | I32_Bool -> S.Atom "I32_Bool"
      | I32_Unit -> S.Atom "I32_Unit"
      | I32_Byte -> S.Atom "I32_Byte"
+     | I32_Int8 -> S.Atom "I32_Int8"
      | I32_Int16 -> S.Atom "I32_Int16"
      | I32_UInt16 -> S.Atom "I32_UInt16"
      | I32_Tag -> S.Atom "I32_Tag"
@@ -392,6 +394,7 @@ let i32_char = I32 { kind = I32_Char }
 let i32_bool = I32 { kind = I32_Bool }
 let i32_unit = I32 { kind = I32_Unit }
 let i32_byte = I32 { kind = I32_Byte }
+let i32_int8 = I32 { kind = I32_Int8 }
 let i32_int16 = I32 { kind = I32_Int16 }
 let i32_uint16 = I32 { kind = I32_UInt16 }
 let i32_tag = I32 { kind = I32_Tag }
@@ -402,6 +405,7 @@ let tid_enum = Ty_ident.of_string "moonbit.enum"
 let tid_array_i32 = Ty_ident.of_string "moonbit.array_i32"
 let tid_array_i64 = Ty_ident.of_string "moonbit.array_i64"
 let tid_array_f64 = Ty_ident.of_string "moonbit.array_f64"
+let tid_int128 = Ty_ident.of_string "moonbit.int128"
 let tag_name = "$moonbit.tag"
 let ref_enum = Ref { tid = tid_enum }
 let ref_array_i32 = Ref { tid = tid_array_i32 }
@@ -410,12 +414,14 @@ let ref_array_f64 = Ref { tid = tid_array_f64 }
 let def_array_i32 = Ref_array { elem = I32 { kind = I32_Int } }
 let def_array_i64 = Ref_array { elem = I64 }
 let def_array_f64 = Ref_array { elem = F64 }
+let def_int128 = Ref_struct { fields = [ (I64, false); (I64, false) ] }
 
 let predefs =
   [
     (tid_array_i32, def_array_i32);
     (tid_array_i64, def_array_i64);
     (tid_array_f64, def_array_f64);
+    (tid_int128, def_int128);
   ]
 
 module FnSigHash = Hashf.Make (struct

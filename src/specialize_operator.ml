@@ -75,6 +75,9 @@ let try_specialize_op ~(op_info : Operators.operator_info) ~(ty_lhs : Stype.t)
       | T_double when operator <> Mod ->
           return (Prim (Parith { operator; operand_type = F64 }))
       | T_string -> return (Prim Primitive.add_string)
+      | T_int8 -> return (Prim (Parith { operator; operand_type = I8 }))
+      | T_int128 -> return (Prim (Parith { operator; operand_type = I128 }))
+      | T_uint128 -> return (Prim (Parith { operator; operand_type = U128 }))
       | T_byte | T_int16 | T_uint16 -> return Normal
       | T_unit | T_bool | T_char | T_bytes | T_float | T_double | T_int64
       | T_uint64 ->
@@ -96,6 +99,9 @@ let try_specialize_op ~(op_info : Operators.operator_info) ~(ty_lhs : Stype.t)
           return (Prim (Pcomparison { operator = Eq; operand_type = F64 }))
       | T_string -> return (Prim Pstringequal)
       | T_bytes -> return (Prim Pbytesequal)
+      | T_int8 -> return (Prim (Pcomparison { operator = Eq; operand_type = I8 }))
+      | T_int128 -> return (Prim (Pcomparison { operator = Eq; operand_type = I128 }))
+      | T_uint128 -> return (Prim (Pcomparison { operator = Eq; operand_type = U128 }))
       | T_unit | T_byte | T_int16 | T_uint16 -> return Normal
       | T_int64 | T_uint64 -> None)
   | ("<" | ">" | "<=" | ">=" | "!="), T_builtin b -> (
@@ -117,6 +123,12 @@ let try_specialize_op ~(op_info : Operators.operator_info) ~(ty_lhs : Stype.t)
       match b with
       | T_int | T_char | T_byte | T_int16 | T_uint16 ->
           return (Prim (Pcomparison { operator; operand_type = I32 }))
+      | T_int8 ->
+          return (Prim (Pcomparison { operator; operand_type = I8 }))
+      | T_int128 ->
+          return (Prim (Pcomparison { operator; operand_type = I128 }))
+      | T_uint128 ->
+          return (Prim (Pcomparison { operator; operand_type = U128 }))
       | T_uint -> return (Prim (Pcomparison { operator; operand_type = U32 }))
       | T_float -> return (Prim (Pcomparison { operator; operand_type = F32 }))
       | T_double -> return (Prim (Pcomparison { operator; operand_type = F64 }))
@@ -138,8 +150,34 @@ let try_specialize_op ~(op_info : Operators.operator_info) ~(ty_lhs : Stype.t)
       match b with
       | T_int -> return (Prim (Pbitwise { operator; operand_type = I32 }))
       | T_uint -> return (Prim (Pbitwise { operator; operand_type = U32 }))
+      | T_int8 -> return (Prim (Pbitwise { operator; operand_type = I8 }))
+      | T_int128 -> return (Prim (Pbitwise { operator; operand_type = I128 }))
+      | T_uint128 -> return (Prim (Pbitwise { operator; operand_type = U128 }))
       | T_byte | T_int16 | T_uint16 -> return Normal
       | T_float | T_double | T_unit | T_bool | T_char | T_string | T_bytes
       | T_int64 | T_uint64 ->
           None)
+  | _ -> None
+
+let is_contextual_integer ty =
+  match Stype.type_repr ty with
+  | T_builtin (T_int8 | T_int128 | T_uint128) -> true
+  | _ -> false
+
+let try_specialize_prefix_op ~op_name ~ty_self ~loc =
+  let neg operand_type self_typ =
+    let id = Qual_ident.meth ~self_typ ~name:op_name in
+    let ty =
+      Builtin.type_arrow [ ty_self ] ty_self ~err_ty:None ~is_async:false
+    in
+    Some
+      (Typedtree.Texpr_ident
+         { id = { var_id = Ident.of_qual_ident id; loc_ = loc };
+           ty_args_ = [||]; arity_ = Some (Fn_arity.simple 1);
+           kind = Prim (Parith { operator = Neg; operand_type });
+           ty; loc_ = loc })
+  in
+  match (op_name, Stype.type_repr ty_self) with
+  | "op_neg", T_builtin T_int8 -> neg I8 Type_path.T_int8
+  | "op_neg", T_builtin T_int128 -> neg I128 Type_path.T_int128
   | _ -> None

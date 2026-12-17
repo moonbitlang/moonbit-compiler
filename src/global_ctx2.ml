@@ -326,7 +326,8 @@ let compile_to_globals (global_ctx : t) =
 
 let compile_to_data (global_ctx : t) =
   let s = Const_table.to_wat_string global_ctx.const_table in
-  if s = "" then [] else data ~name:"$moonbit.const_data" s
+  (* The unpruned string runtime references this segment even when empty. *)
+  data ~name:"$moonbit.const_data" s
 
 let compile_func_ref_declare (global_ctx : t) =
   let fns =
@@ -383,6 +384,9 @@ let find_default_elem (global_ctx : t) (type_defs : Ltype.def Tid.Hash.t)
       [@@inline]
   in
   match Tid.Hash.find_opt type_defs tid with
+  | Some (Ref_array { elem = Ref { tid = elem_tid } })
+    when Tid.equal elem_tid Ltype.tid_int128 ->
+      Some "$moonbit.int128.zero"
   | Some (Ref_array { elem = Ref_string }) ->
       let default =
         if !Basic_config.use_js_builtin_string then Js_string

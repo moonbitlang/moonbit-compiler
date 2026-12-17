@@ -2827,6 +2827,7 @@ let ghost_loc_ = Rloc.no_location
 let const ?(loc = ghost_loc_) (c : constant) =
   (let ty =
      match c with
+     | C_int8 _ -> Mtype.T_int8
      | C_int _ -> Mtype.T_int
      | C_byte _ -> Mtype.T_byte
      | C_int64 _ -> T_int64
@@ -2839,6 +2840,8 @@ let const ?(loc = ghost_loc_) (c : constant) =
      | C_string _ -> T_string
      | C_bytes _ -> T_bytes
      | C_bigint _ -> assert false
+     | C_int128 _ -> T_int128
+     | C_uint128 _ -> T_uint128
    in
    Cexpr_const { c; ty; loc_ = loc }
     : expr)
@@ -2888,6 +2891,8 @@ let eta_expand ~loc ~func_ty f =
    | T_float -> assert false
    | T_uint -> assert false
    | T_uint16 -> assert false
+   | T_int128 -> assert false
+   | T_uint128 -> assert false
    | T_byte -> assert false
    | T_bool -> assert false
    | T_int -> assert false
@@ -2895,6 +2900,7 @@ let eta_expand ~loc ~func_ty f =
    | T_char -> assert false
    | T_unit -> assert false
    | T_int16 -> assert false
+   | T_int8 -> assert false
    | T_int64 -> assert false
    | T_uint64 -> assert false
    | T_double -> assert false

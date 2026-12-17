@@ -299,6 +299,7 @@ let source_type_inner : W.t -> Itype.t = function
   | (Atom "bool" : W.t) -> Bool
   | (Atom "unit" : W.t) -> Unit
   | (Atom "byte" : W.t) -> Byte
+  | (Atom "int8" : W.t) -> Int8
   | (Atom "int16" : W.t) -> Int16
   | (Atom "uint16" : W.t) -> UInt16
   | (Atom "int64" : W.t) -> Int64

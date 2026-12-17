@@ -1352,9 +1352,9 @@ and typing_infix_op (env : Local_env.t) (op : Syntax.var) (lhs : Typedtree.expr)
              else
                match op_info.impl with
                | Method_with_default
-                   (( T_unit | T_bool | T_byte | T_int16 | T_uint16 | T_char
-                    | T_int | T_int64 | T_uint | T_uint64 | T_float | T_double
-                    | T_string ) as default) ->
+                   (( T_unit | T_bool | T_byte | T_int8 | T_int16 | T_uint16
+                    | T_int128 | T_uint128 | T_char | T_int | T_int64 | T_uint
+                    | T_uint64 | T_float | T_double | T_string ) as default) ->
                    let self_ty : Stype.t =
                      T_constr
                        {
@@ -1800,6 +1800,17 @@ and typing_pipe ?(expect_ty : Stype.t option) (env : Local_env.t)
 
 and typing_self_method (ty_self : Stype.t) (method_name : Syntax.label) ~src
     ~loc ~global_env ~tvar_env ~cenv ~diagnostics =
+  match
+    Specialize_operator.try_specialize_prefix_op
+      ~op_name:method_name.label_name ~ty_self ~loc:method_name.loc_
+  with
+  | Some method_expr -> method_expr
+  | None ->
+      resolve_self_method ty_self method_name ~src ~loc ~global_env ~tvar_env
+        ~cenv ~diagnostics
+
+and resolve_self_method ty_self (method_name : Syntax.label) ~src ~loc
+    ~global_env ~tvar_env ~cenv ~diagnostics =
   (let name = method_name.label_name in
    match
      Type_constraint.resolve_method_by_type ty_self name ~tvar_env ~global_env
@@ -3284,8 +3295,31 @@ and check_expr_no_cast (env : Local_env.t) (expr : Syntax.expr)
        unify_expr_and_store_error ~expect_ty ~actual_ty:Stype.unit ~diagnostics
          loc_;
        Texpr_unit { loc_ }
+   | Pexpr_infix
+       {
+         op =
+           { var_name =
+               Lident ("+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "<<" | ">>");
+             _ } as op;
+         lhs = (Pexpr_constant _ | Pexpr_infix _) as lhs;
+         rhs;
+         loc_;
+       }
+     when Specialize_operator.is_contextual_integer expect_ty ->
+       (* The result fixes the width of an unsuffixed left operand. The
+          operator still determines the right operand, e.g. Int for shifts. *)
+       let lhs = check_go env lhs (Expect_type expect_ty) in
+       typing_infix_op env op lhs rhs ~loc:loc_ ~global_env ~cenv ~tvar_env
+         ~control_ctx ~diagnostics
    | Pexpr_dot_apply { self; method_name; args; return_self; attr; loc_ } ->
-       let self = infer_go env self in
+       let self =
+         match self with
+         | (Pexpr_infix _ | Pexpr_constant _)
+           when method_name.label_name = "op_neg"
+                && Specialize_operator.is_contextual_integer expect_ty ->
+             check_go env self (Expect_type expect_ty)
+         | _ -> infer_go env self
+       in
        let ty_self = Typedtree_util.type_of_typed_expr self in
        let method_expr =
          typing_self_method ty_self method_name
@@ -4679,7 +4713,9 @@ and typing_range_for_in env (binders : Syntax.binder option list)
      in
      let is_supported (b : Stype.builtin) =
        match b with
-       | T_int | T_uint | T_int64 | T_uint64 -> true
+       | T_int | T_uint | T_int64 | T_uint64 | T_int8 | T_int128 | T_uint128
+         ->
+           true
        | T_unit | T_bool | T_byte | T_int16 | T_uint16 | T_char | T_float
        | T_double | T_string | T_bytes ->
            false
@@ -4752,38 +4788,54 @@ and typing_range_for_in env (binders : Syntax.binder option list)
            }
      | [] -> hole ()
    in
-   let cond_op : Syntax.var =
-     if inclusive then { var_name = Lident "<="; loc_ = Rloc.no_location }
-     else { var_name = Lident "<"; loc_ = Rloc.no_location }
+   let loc_ = Rloc.no_location in
+   let var name : Syntax.var = { var_name = Lident name; loc_ } in
+   let ident name : Syntax.expr = Pexpr_ident { id = var name; loc_ } in
+   let infix lhs op rhs : Syntax.expr =
+     Pexpr_infix { lhs; op = var op; rhs; loc_ }
    in
-   let condition : Syntax.expr =
-     Pexpr_infix
-       {
-         op = cond_op;
-         lhs = loop_variable;
-         rhs =
-           Pexpr_ident
-             {
-               id = { var_name = Lident rhs_var; loc_ = Rloc.no_location };
-               loc_ = Rloc.no_location;
-             };
-         loc_ = Rloc.no_location;
-       }
+   let upper = ident rhs_var in
+   let one : Syntax.expr = Pexpr_constant { c = Const_int "1"; loc_ } in
+   let next = infix loop_variable "+" one in
+   let condition, step, wrap =
+     if not inclusive then
+       (infix loop_variable "<" upper, next, Fun.id)
+     else
+       (* An inclusive range ending at MAX cannot use MAX + 1 as a sentinel.
+          Remember completion in the step so that continue and for-else
+          follow the same path as ordinary loop iterations. *)
+       let more = "*more" ^ Int.to_string (Basic_uuid.next ()) in
+       let condition =
+         infix (ident more) "&&" (infix loop_variable "<=" upper)
+       in
+       let update_more : Syntax.expr =
+         Pexpr_assign
+           {
+             var = var more;
+             augmented_by = None;
+             expr = infix loop_variable "<" upper;
+             loc_;
+           }
+       in
+       (* Preserve the normal post-increment value visible in for-else. *)
+       let step : Syntax.expr =
+         Pexpr_sequence { exprs = [ update_more ]; last_expr = next; loc_ }
+       in
+       let wrap body : Syntax.expr =
+         Pexpr_letmut
+           {
+             binder = { binder_name = more; loc_ };
+             ty = None;
+             expr = Pexpr_constant { c = Const_bool true; loc_ };
+             body;
+             loc_;
+           }
+       in
+       (condition, step, wrap)
    in
-   let loop_update : (Syntax.binder * Syntax.expr) list =
+   let loop_update =
      match loop_binders with
-     | (binder, _) :: _ ->
-         [
-           ( binder,
-             Pexpr_infix
-               {
-                 op = { var_name = Lident "+"; loc_ = Rloc.no_location };
-                 lhs = loop_variable;
-                 rhs =
-                   Pexpr_constant { c = Const_int "1"; loc_ = Rloc.no_location };
-                 loc_ = Rloc.no_location;
-               } );
-         ]
+     | (binder, _) :: _ -> [ (binder, step) ]
      | [] -> []
    in
    let lhs_binder : Typedtree.binder =
@@ -4813,7 +4865,7 @@ and typing_range_for_in env (binders : Syntax.binder option list)
    let tloop =
      check_expr
        (Typeutil.add_pat_binders env [ lhs_pat_binder; rhs_pat_binder ])
-       loop expect_ty ~global_env ~tvar_env ~cenv ~control_ctx ~diagnostics
+       (wrap loop) expect_ty ~global_env ~tvar_env ~cenv ~control_ctx ~diagnostics
    in
    let ty = Stype.type_repr (Typedtree_util.type_of_typed_expr tloop) in
    Texpr_let

@@ -1,0 +1,4 @@
+(rule
+ (alias runtest)
+ (deps integers.mjs integers.mbt)
+ (action (run node integers.mjs %{exe:../src/moon0_main.exe})))
