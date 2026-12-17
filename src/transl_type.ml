@@ -71,6 +71,9 @@ let compile_typedef ~(type_defs : Ltype.type_defs) (id : Tid.t)
   | Ref_array { elem = I32 { kind = I32_Int16 | I32_UInt16 } } ->
       let mut_i16 : Ast.fieldtype = { mut = Var; type_ = Packedtype I16 } in
       [ typedef ~id (array mut_i16) ]
+  | Ref_array { elem = I32 { kind = I32_Int8 } } ->
+      let mut_i8 : Ast.fieldtype = { mut = Var; type_ = Packedtype I8 } in
+      [ typedef ~id (array mut_i8) ]
   | Ref_array { elem } ->
       let elem = ltype_to_valtype elem in
       [ typedef ~id (array (mut elem)) ]

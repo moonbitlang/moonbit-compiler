@@ -162,6 +162,8 @@ let full_by_constant = function
   | C_uint _ -> UInt UIntCaseSet.full
   | C_uint64 _ -> UInt64 UInt64CaseSet.full
   | C_bigint _ -> Bigint BigintCaseSet.full
+  | C_int128 _ -> Bigint BigintCaseSet.full
+  | C_uint128 _ -> Bigint BigintCaseSet.full
   | C_float _ -> Float DoubleCaseSet.full
   | C_double _ -> Double DoubleCaseSet.full
   | C_string _ ->
@@ -219,6 +221,20 @@ let eval_constant self_opt constant =
            Uncertain { ok_db = UInt64 ok_db; fail_db = UInt64 fail_db })
    | Bigint cases, C_bigint case -> (
        match BigintCaseSet.eval cases case.v with
+       | For_sure_yes -> For_sure_yes
+       | For_sure_no -> For_sure_no
+       | Uncertain { ok_db; fail_db } ->
+           Uncertain { ok_db = Bigint ok_db; fail_db = Bigint fail_db })
+   | Bigint cases, C_int128 case -> (
+       let v = Basic_bigint.of_string (Basic_int128.to_string ~signed:true case.v) in
+       match BigintCaseSet.eval cases v with
+       | For_sure_yes -> For_sure_yes
+       | For_sure_no -> For_sure_no
+       | Uncertain { ok_db; fail_db } ->
+           Uncertain { ok_db = Bigint ok_db; fail_db = Bigint fail_db })
+   | Bigint cases, C_uint128 case -> (
+       let v = Basic_bigint.of_string (Basic_int128.to_string ~signed:false case.v) in
+       match BigintCaseSet.eval cases v with
        | For_sure_yes -> For_sure_yes
        | For_sure_no -> For_sure_no
        | Uncertain { ok_db; fail_db } ->

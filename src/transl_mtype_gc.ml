@@ -28,20 +28,22 @@ let mtype_to_ltype ~(type_defs : Ltype.type_defs_with_context)
       | T_bool -> Ltype.i32_bool
       | T_unit -> Ltype.i32_unit
       | T_byte -> Ltype.i32_byte
+      | T_int8 -> Ltype.i32_int8
       | T_int16 -> Ltype.i32_int16
       | T_uint16 -> Ltype.i32_uint16
+      | T_int128 | T_uint128 -> Ref { tid = Ltype.tid_int128 }
       | T_uint -> Ltype.i32_int
       | T_optimized_option { elem } -> (
           match elem with
           | T_char | T_byte | T_int16 | T_uint16 | T_bool | T_unit ->
               Ltype.i32_option_char
-          | T_int | T_uint -> I64
+          | T_int | T_uint | T_int8 -> I64
           | T_int64 | T_uint64 | T_float | T_double | T_func _ | T_raw_func _
           | T_any _ | T_optimized_option _ | T_maybe_uninit _
           | T_error_value_result _ ->
               assert false
           | T_string | T_bytes | T_tuple _ | T_fixedarray _ | T_trait _
-          | T_constr _ -> (
+          | T_int128 | T_uint128 | T_constr _ -> (
               match go elem with
               | Ref { tid } -> Ref_nullable { tid }
               | Ref_lazy_init { tid } -> Ref_nullable { tid }

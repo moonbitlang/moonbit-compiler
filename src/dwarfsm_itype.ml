@@ -20,6 +20,7 @@ type t =
   | Bool
   | Unit
   | Byte
+  | Int8
   | Int16
   | UInt16
   | Int64
@@ -38,6 +39,7 @@ include struct
      | Bool -> S.Atom "Bool"
      | Unit -> S.Atom "Unit"
      | Byte -> S.Atom "Byte"
+     | Int8 -> S.Atom "Int8"
      | Int16 -> S.Atom "Int16"
      | UInt16 -> S.Atom "UInt16"
      | Int64 -> S.Atom "Int64"

@@ -16,6 +16,7 @@
 module UInt32 = Basic_uint32
 module UInt64 = Basic_uint64
 module BigInt = Basic_bigint
+module Int128 = Basic_int128
 module Utf8 = Basic_utf8
 module Vec_int = Basic_vec_int
 
@@ -32,6 +33,8 @@ type t =
   | C_string of string
   | C_bytes of { v : string; repr : string option [@ceh.ignore] }
   | C_bigint of { v : BigInt.t; repr : string option [@ceh.ignore] }
+  | C_int128 of { v : Int128.t; repr : string option [@ceh.ignore] }
+  | C_uint128 of { v : Int128.t; repr : string option [@ceh.ignore] }
 
 include struct
   let _ = fun (_ : t) -> ()
@@ -87,6 +90,14 @@ include struct
           | _, C_bytes _ -> 1
           | C_bigint _a__025_, C_bigint _b__026_ ->
               BigInt.compare _a__025_.v _b__026_.v
+          | C_bigint _, _ -> -1
+          | _, C_bigint _ -> 1
+          | C_int128 _a__100_, C_int128 _b__101_ ->
+              Int128.compare_signed _a__100_.v _b__101_.v
+          | C_int128 _, _ -> -1
+          | _, C_int128 _ -> 1
+          | C_uint128 _a__102_, C_uint128 _b__103_ ->
+              Int128.compare_unsigned _a__102_.v _b__103_.v
       : t -> t -> int)
 
   let _ = compare
@@ -142,6 +153,14 @@ include struct
           | _, C_bytes _ -> false
           | C_bigint _a__051_, C_bigint _b__052_ ->
               BigInt.equal _a__051_.v _b__052_.v
+          | C_bigint _, _ -> false
+          | _, C_bigint _ -> false
+          | C_int128 _a__104_, C_int128 _b__105_ ->
+              Int128.equal _a__104_.v _b__105_.v
+          | C_int128 _, _ -> false
+          | _, C_int128 _ -> false
+          | C_uint128 _a__106_, C_uint128 _b__107_ ->
+              Int128.equal _a__106_.v _b__107_.v
       : t -> t -> bool)
 
   let _ = equal
@@ -179,6 +198,14 @@ let sexp_of_t = function
       match repr with Some s -> S.Atom s | None -> S.Atom v)
   | C_bigint { v; repr } -> (
       match repr with Some s -> S.Atom s | None -> S.Atom (BigInt.to_string v))
+  | C_int128 { v; repr } -> (
+      match repr with
+      | Some s -> S.Atom s
+      | None -> S.Atom (Int128.to_string ~signed:true v))
+  | C_uint128 { v; repr } -> (
+      match repr with
+      | Some s -> S.Atom s
+      | None -> S.Atom (Int128.to_string ~signed:false v))
 
 let eval_arith (ty : Primitive.operand_type) (op : Primitive.arith_operator)
     (c1 : t) (c2 : t) =
@@ -191,6 +218,20 @@ let eval_arith (ty : Primitive.operand_type) (op : Primitive.arith_operator)
       | Mul -> make_int (Int32.mul v1 v2)
       | Div -> if v2 <> 0l then make_int (Int32.div v1 v2) else None
       | Mod -> if v2 <> 0l then make_int (Int32.rem v1 v2) else None
+      | Neg | Sqrt | Abs -> None)
+  | I8, C_int { v = v1; repr = _ }, C_int { v = v2; repr = _ } -> (
+      let wrap i =
+        let x = Int32.to_int i land 0xff in
+        let x = if x >= 128 then x - 256 else x in
+        C_int { v = Int32.of_int x; repr = None }
+      in
+      let make i = Some (wrap i) in
+      match op with
+      | Add -> make (Int32.add v1 v2)
+      | Sub -> make (Int32.sub v1 v2)
+      | Mul -> make (Int32.mul v1 v2)
+      | Div -> if v2 <> 0l then make (Int32.div v1 v2) else None
+      | Mod -> if v2 <> 0l then make (Int32.rem v1 v2) else None
       | Neg | Sqrt | Abs -> None)
   | U32, C_uint { v = v1; repr = _ }, C_uint { v = v2; repr = _ } -> (
       let make_uint i = Some (C_uint { v = i; repr = None }) in
@@ -236,6 +277,28 @@ let eval_arith (ty : Primitive.operand_type) (op : Primitive.arith_operator)
       | Div -> if v2 <> 0. then make_float (v1 /. v2) else None
       | Mod -> if v2 <> 0. then make_float (Float.rem v1 v2) else None
       | Neg | Sqrt | Abs -> None)
+  | I128, C_int128 { v = v1; repr = _ }, C_int128 { v = v2; repr = _ } -> (
+      let make i = Some (C_int128 { v = i; repr = None }) in
+      match op with
+      | Add -> make (Int128.add v1 v2)
+      | Sub -> make (Int128.sub v1 v2)
+      | Mul -> make (Int128.mul v1 v2)
+      | Div -> (
+          match Int128.div_signed v1 v2 with Some v -> make v | None -> None)
+      | Mod -> (
+          match Int128.rem_signed v1 v2 with Some v -> make v | None -> None)
+      | Neg | Sqrt | Abs -> None)
+  | U128, C_uint128 { v = v1; repr = _ }, C_uint128 { v = v2; repr = _ } -> (
+      let make i = Some (C_uint128 { v = i; repr = None }) in
+      match op with
+      | Add -> make (Int128.add v1 v2)
+      | Sub -> make (Int128.sub v1 v2)
+      | Mul -> make (Int128.mul v1 v2)
+      | Div -> (
+          match Int128.div_unsigned v1 v2 with Some v -> make v | None -> None)
+      | Mod -> (
+          match Int128.rem_unsigned v1 v2 with Some v -> make v | None -> None)
+      | Neg | Sqrt | Abs -> None)
   | _ -> None
 
 let eval_negation (c : t) =
@@ -245,7 +308,11 @@ let eval_negation (c : t) =
    | C_double { v; repr = _ } ->
        Some (C_double { v = Float.neg v; repr = None })
    | C_byte _ | C_uint _ | C_uint64 _ | C_float _ -> None
-   | C_bool _ | C_char _ | C_bytes _ | C_string _ | C_bigint _ -> None
+   | C_bool _ | C_char _ | C_bytes _ | C_string _ | C_bigint _
+   | C_uint128 _ ->
+       None
+   | C_int128 { v; repr = _ } ->
+       Some (C_int128 { v = Int128.neg v; repr = None })
     : t option)
 
 let eval_comparison (ty : Primitive.operand_type) (op : Primitive.comparison)
@@ -253,6 +320,14 @@ let eval_comparison (ty : Primitive.operand_type) (op : Primitive.comparison)
   let make_bool b = Some (C_bool b) [@@local] in
   match (ty, c1, c2) with
   | I32, C_int { v = v1; repr = _ }, C_int { v = v2; repr = _ } -> (
+      match op with
+      | Lt -> make_bool (Int32.compare v1 v2 < 0)
+      | Gt -> make_bool (Int32.compare v1 v2 > 0)
+      | Le -> make_bool (Int32.compare v1 v2 <= 0)
+      | Ge -> make_bool (Int32.compare v1 v2 >= 0)
+      | Eq -> make_bool (Int32.compare v1 v2 = 0)
+      | Ne -> make_bool (Int32.compare v1 v2 <> 0))
+  | I8, C_int { v = v1; repr = _ }, C_int { v = v2; repr = _ } -> (
       match op with
       | Lt -> make_bool (Int32.compare v1 v2 < 0)
       | Gt -> make_bool (Int32.compare v1 v2 > 0)
@@ -292,6 +367,24 @@ let eval_comparison (ty : Primitive.operand_type) (op : Primitive.comparison)
       | Ge -> make_bool (UInt64.compare v1 v2 >= 0)
       | Eq -> make_bool (UInt64.compare v1 v2 = 0)
       | Ne -> make_bool (UInt64.compare v1 v2 <> 0))
+  | I128, C_int128 { v = v1; repr = _ }, C_int128 { v = v2; repr = _ } -> (
+      let c = Int128.compare_signed v1 v2 in
+      match op with
+      | Lt -> make_bool (c < 0)
+      | Gt -> make_bool (c > 0)
+      | Le -> make_bool (c <= 0)
+      | Ge -> make_bool (c >= 0)
+      | Eq -> make_bool (c = 0)
+      | Ne -> make_bool (c <> 0))
+  | U128, C_uint128 { v = v1; repr = _ }, C_uint128 { v = v2; repr = _ } -> (
+      let c = Int128.compare_unsigned v1 v2 in
+      match op with
+      | Lt -> make_bool (c < 0)
+      | Gt -> make_bool (c > 0)
+      | Le -> make_bool (c <= 0)
+      | Ge -> make_bool (c >= 0)
+      | Eq -> make_bool (c = 0)
+      | Ne -> make_bool (c <> 0))
   | _ -> None
 
 let eval_bitwise (ty : Primitive.operand_type) (op : Primitive.bitwise_operator)
@@ -306,6 +399,21 @@ let eval_bitwise (ty : Primitive.operand_type) (op : Primitive.bitwise_operator)
       | Xor -> make_int (Int32.logxor v1 v2)
       | Shl -> make_int (Int32.shift_left v1 (Int32.to_int v2 mod 32))
       | Shr -> make_int (Int32.shift_right v1 (Int32.to_int v2 mod 32))
+      | _ -> None)
+  | I8, C_int { v = v1; repr = _ }, C_int { v = v2; repr = _ } -> (
+      let wrap i =
+        let x = Int32.to_int i land 0xff in
+        let x = if x >= 128 then x - 256 else x in
+        C_int { v = Int32.of_int x; repr = None }
+      in
+      let make i = Some (wrap i) in
+      match op with
+      | Not -> make (Int32.lognot v1)
+      | And -> make (Int32.logand v1 v2)
+      | Or -> make (Int32.logor v1 v2)
+      | Xor -> make (Int32.logxor v1 v2)
+      | Shl -> make (Int32.shift_left v1 (Int32.to_int v2 land 7))
+      | Shr -> make (Int32.shift_right v1 (Int32.to_int v2 land 7))
       | _ -> None)
   | I64, C_int64 { v = v1; repr = _ }, C_int64 { v = v2; repr = _ } -> (
       let make_int64 i = Some (C_int64 { v = i; repr = None }) in
@@ -360,6 +468,34 @@ let eval_bitwise (ty : Primitive.operand_type) (op : Primitive.bitwise_operator)
       | Shr ->
           make_uint64 (Int64.shift_right_logical v1 (Int32.to_int v2 mod 64))
       | _ -> None)
+  | I128, C_int128 { v = v1; repr = _ }, C_int128 { v = v2; repr = _ } -> (
+      let make i = Some (C_int128 { v = i; repr = None }) in
+      match op with
+      | Not -> make (Int128.lognot v1)
+      | And -> make (Int128.logand v1 v2)
+      | Or -> make (Int128.logor v1 v2)
+      | Xor -> make (Int128.logxor v1 v2)
+      | _ -> None)
+  | U128, C_uint128 { v = v1; repr = _ }, C_uint128 { v = v2; repr = _ } -> (
+      let make i = Some (C_uint128 { v = i; repr = None }) in
+      match op with
+      | Not -> make (Int128.lognot v1)
+      | And -> make (Int128.logand v1 v2)
+      | Or -> make (Int128.logor v1 v2)
+      | Xor -> make (Int128.logxor v1 v2)
+      | _ -> None)
+  | I128, C_int128 { v = v1; repr = _ }, C_int { v = v2; repr = _ } -> (
+      let make i = Some (C_int128 { v = i; repr = None }) in
+      match op with
+      | Shl -> make (Int128.shift_left v1 (Int32.to_int v2))
+      | Shr -> make (Int128.shift_right_arithmetic v1 (Int32.to_int v2))
+      | _ -> None)
+  | U128, C_uint128 { v = v1; repr = _ }, C_int { v = v2; repr = _ } -> (
+      let make i = Some (C_uint128 { v = i; repr = None }) in
+      match op with
+      | Shl -> make (Int128.shift_left v1 (Int32.to_int v2))
+      | Shr -> make (Int128.shift_right_logical v1 (Int32.to_int v2))
+      | _ -> None)
   | _ -> None
 
 let eval_compare c1 c2 =
@@ -390,6 +526,14 @@ let eval_compare c1 c2 =
        match c2 with
        | C_double { v = v2; repr = _ } -> Some (Float.compare v1 v2)
        | _ -> None)
+   | C_int128 { v = v1; repr = _ } -> (
+       match c2 with
+       | C_int128 { v = v2; repr = _ } -> Some (Int128.compare_signed v1 v2)
+       | _ -> None)
+   | C_uint128 { v = v1; repr = _ } -> (
+       match c2 with
+       | C_uint128 { v = v2; repr = _ } -> Some (Int128.compare_unsigned v1 v2)
+       | _ -> None)
    | C_string _ | C_bytes _ | C_bool _ | C_bigint _ | C_byte _ -> None
     : int option)
 
@@ -405,6 +549,8 @@ let to_string (c : t) =
   | C_float { repr = Some repr; v = _ }
   | C_double { repr = Some repr; v = _ }
   | C_bigint { repr = Some repr; v = _ }
+  | C_int128 { repr = Some repr; v = _ }
+  | C_uint128 { repr = Some repr; v = _ }
   | C_bytes { repr = Some repr; v = _ } ->
       repr
   | C_int { v; repr = None } -> Int32.to_string v
@@ -413,6 +559,8 @@ let to_string (c : t) =
   | C_int64 { v; repr = None } -> Int64.to_string v
   | C_uint64 { v; repr = None } -> UInt64.to_string v
   | C_bigint { v; repr = None } -> BigInt.to_string v
+  | C_int128 { v; repr = None } -> Int128.to_string ~signed:true v
+  | C_uint128 { v; repr = None } -> Int128.to_string ~signed:false v
   | C_float { v; repr = None } | C_double { v; repr = None } ->
       string_of_float v
   | C_bytes { v; repr = None } ->

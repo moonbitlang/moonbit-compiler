@@ -31,8 +31,11 @@ module Hashed_type = struct
     | Hunit
     | Hbool
     | Hbyte
+    | Hint8
     | Hint16
+    | Hint128
     | Huint16
+    | Huint128
     | Hchar
     | Hint
     | Hint64
@@ -135,8 +138,11 @@ module Hashed_type = struct
        | Hunit -> S.Atom "Hunit"
        | Hbool -> S.Atom "Hbool"
        | Hbyte -> S.Atom "Hbyte"
+       | Hint8 -> S.Atom "Hint8"
        | Hint16 -> S.Atom "Hint16"
+       | Hint128 -> S.Atom "Hint128"
        | Huint16 -> S.Atom "Huint16"
+       | Huint128 -> S.Atom "Huint128"
        | Hchar -> S.Atom "Hchar"
        | Hint -> S.Atom "Hint"
        | Hint64 -> S.Atom "Hint64"
@@ -198,8 +204,11 @@ module Hashed_type = struct
           | Hunit -> Ppx_base.hash_fold_int hsv 4
           | Hbool -> Ppx_base.hash_fold_int hsv 5
           | Hbyte -> Ppx_base.hash_fold_int hsv 6
+          | Hint8 -> Ppx_base.hash_fold_int hsv 19
           | Hint16 -> Ppx_base.hash_fold_int hsv 7
+          | Hint128 -> Ppx_base.hash_fold_int hsv 20
           | Huint16 -> Ppx_base.hash_fold_int hsv 8
+          | Huint128 -> Ppx_base.hash_fold_int hsv 21
           | Hchar -> Ppx_base.hash_fold_int hsv 9
           | Hint -> Ppx_base.hash_fold_int hsv 10
           | Hint64 -> Ppx_base.hash_fold_int hsv 11
@@ -231,8 +240,9 @@ module Hashed_type = struct
     | Hparam { hash; _ }
     | Htrait { hash; _ } ->
         hash
-    | Hunit | Hbool | Hbyte | Hint16 | Huint16 | Hchar | Hint | Hint64 | Huint
-    | Huint64 | Hfloat | Hdouble | Hstring | Hbytes | Hblackhole ->
+    | Hunit | Hbool | Hbyte | Hint8 | Hint16 | Hint128 | Huint16 | Huint128
+    | Hchar | Hint | Hint64 | Huint | Huint64 | Hfloat | Hdouble | Hstring
+    | Hbytes | Hblackhole ->
         hash t
 
   let hash_fold_t hsv t = Ppx_base.hash_fold_int hsv (hash t)
@@ -267,8 +277,11 @@ module Hashed_type = struct
     | Hunit -> ( match t2 with Hunit -> true | _ -> false)
     | Hbool -> ( match t2 with Hbool -> true | _ -> false)
     | Hbyte -> ( match t2 with Hbyte -> true | _ -> false)
+    | Hint8 -> ( match t2 with Hint8 -> true | _ -> false)
     | Hint16 -> ( match t2 with Hint16 -> true | _ -> false)
+    | Hint128 -> ( match t2 with Hint128 -> true | _ -> false)
     | Huint16 -> ( match t2 with Huint16 -> true | _ -> false)
+    | Huint128 -> ( match t2 with Huint128 -> true | _ -> false)
     | Hchar -> ( match t2 with Hchar -> true | _ -> false)
     | Hint -> ( match t2 with Hint -> true | _ -> false)
     | Hint64 -> ( match t2 with Hint64 -> true | _ -> false)
@@ -347,8 +360,11 @@ let rec of_stype cache (sty : Stype.t) =
   | T_builtin T_bool -> Hbool
   | T_builtin T_byte -> Hbyte
   | T_builtin T_char -> Hchar
+  | T_builtin T_int8 -> Hint8
   | T_builtin T_int16 -> Hint16
+  | T_builtin T_int128 -> Hint128
   | T_builtin T_uint16 -> Huint16
+  | T_builtin T_uint128 -> Huint128
   | T_builtin T_int -> Hint
   | T_builtin T_int64 -> Hint64
   | T_builtin T_uint -> Huint

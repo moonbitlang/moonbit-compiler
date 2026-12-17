@@ -132,6 +132,7 @@ let source_type_ (typ : Ltype.t) =
      | I32 { kind = I32_Bool } -> Some Bool
      | I32 { kind = I32_Unit } -> Some Unit
      | I32 { kind = I32_Byte } -> Some Byte
+     | I32 { kind = I32_Int8 } -> Some Int8
      | I32 { kind = I32_Int16 } -> Some Int16
      | I32 { kind = I32_UInt16 } -> Some UInt16
      | I64 -> Some Int64

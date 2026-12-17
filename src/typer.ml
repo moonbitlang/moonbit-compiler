@@ -920,9 +920,15 @@ let rec infer_expr (env : Local_env.t) (expr : Syntax.expr)
        let self = infer_go env self in
        let ty_self = Typedtree_util.type_of_typed_expr self in
        let method_expr =
-         typing_self_method ty_self method_name
-           ~src:Type_constraint.Dot_src_direct ~loc:method_name.loc_ ~tvar_env
-           ~cenv ~global_env ~diagnostics
+         match
+           Specialize_operator.try_specialize_prefix_op
+             ~op_name:method_name.label_name ~ty_self ~loc:method_name.loc_
+         with
+         | Some method_expr -> method_expr
+         | None ->
+             typing_self_method ty_self method_name
+               ~src:Type_constraint.Dot_src_direct ~loc:method_name.loc_
+               ~tvar_env ~cenv ~global_env ~diagnostics
        in
        typing_application env method_expr args ~self
          ~kind:(if return_self then Dot_return_self else Dot)
@@ -1352,9 +1358,9 @@ and typing_infix_op (env : Local_env.t) (op : Syntax.var) (lhs : Typedtree.expr)
              else
                match op_info.impl with
                | Method_with_default
-                   (( T_unit | T_bool | T_byte | T_int16 | T_uint16 | T_char
-                    | T_int | T_int64 | T_uint | T_uint64 | T_float | T_double
-                    | T_string ) as default) ->
+                   (( T_unit | T_bool | T_byte | T_int8 | T_int16 | T_uint16
+                    | T_int128 | T_uint128 | T_char | T_int | T_int64 | T_uint
+                    | T_uint64 | T_float | T_double | T_string ) as default) ->
                    let self_ty : Stype.t =
                      T_constr
                        {
@@ -3288,9 +3294,15 @@ and check_expr_no_cast (env : Local_env.t) (expr : Syntax.expr)
        let self = infer_go env self in
        let ty_self = Typedtree_util.type_of_typed_expr self in
        let method_expr =
-         typing_self_method ty_self method_name
-           ~src:Type_constraint.Dot_src_direct ~loc:method_name.loc_ ~tvar_env
-           ~cenv ~global_env ~diagnostics
+         match
+           Specialize_operator.try_specialize_prefix_op
+             ~op_name:method_name.label_name ~ty_self ~loc:method_name.loc_
+         with
+         | Some method_expr -> method_expr
+         | None ->
+             typing_self_method ty_self method_name
+               ~src:Type_constraint.Dot_src_direct ~loc:method_name.loc_
+               ~tvar_env ~cenv ~global_env ~diagnostics
        in
        typing_application env method_expr args ~self ~expect_ty
          ~kind:(if return_self then Dot_return_self else Dot)
@@ -4679,7 +4691,9 @@ and typing_range_for_in env (binders : Syntax.binder option list)
      in
      let is_supported (b : Stype.builtin) =
        match b with
-       | T_int | T_uint | T_int64 | T_uint64 -> true
+       | T_int | T_uint | T_int64 | T_uint64 | T_int8 | T_int128 | T_uint128
+         ->
+           true
        | T_unit | T_bool | T_byte | T_int16 | T_uint16 | T_char | T_float
        | T_double | T_string | T_bytes ->
            false

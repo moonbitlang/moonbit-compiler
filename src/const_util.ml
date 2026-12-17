@@ -41,8 +41,13 @@ let rec eval_const_expr (expr : Typedtree.expr) ~diagnostics =
        | Some c -> (
            match operand_type with
            | I32 | I64 | F64 -> Constant.eval_negation c
+           | I128 -> Constant.eval_negation c
+           | I8 ->
+               Constant.eval_arith I8 Sub
+                 (Constant.C_int { v = 0l; repr = None })
+                 c
            | I16 | F32 -> error `Unsupported loc_
-           | U8 | U16 | U32 | U64 -> None)
+           | U8 | U16 | U32 | U64 | U128 -> None)
        | _ -> None)
    | Texpr_apply
        {
@@ -64,7 +69,7 @@ let rec eval_const_expr (expr : Typedtree.expr) ~diagnostics =
            match operator with
            | Add | Sub | Mul | Div | Mod -> (
                match operand_type with
-               | I32 | U32 | I64 | U64 | F64 -> (
+               | I32 | U32 | I64 | U64 | F64 | I8 | I128 | U128 -> (
                    match Constant.eval_arith operand_type operator c1 c2 with
                    | Some _ as result -> result
                    | None -> error `Arith_error loc_)
@@ -89,7 +94,7 @@ let rec eval_const_expr (expr : Typedtree.expr) ~diagnostics =
        with
        | Some c1, Some c2 -> (
            match operand_type with
-           | I32 | U32 | I64 | U64 ->
+           | I32 | U32 | I64 | U64 | I8 | I128 | U128 ->
                Constant.eval_bitwise operand_type operator c1 c2
            | I16 | U16 | U8 -> error `Unsupported loc_
            | F32 | F64 -> None)
@@ -113,7 +118,7 @@ let rec eval_const_expr (expr : Typedtree.expr) ~diagnostics =
        with
        | Some c1, Some c2 -> (
            match operand_type with
-           | I32 | U32 | I64 | U64 | F64 ->
+           | I32 | U32 | I64 | U64 | F64 | I8 | I128 | U128 ->
                Constant.eval_comparison operand_type operator c1 c2
            | I16 | U16 | U8 | F32 -> error `Unsupported loc_)
        | _ -> None)

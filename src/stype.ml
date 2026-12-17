@@ -25,10 +25,13 @@ type builtin =
   | T_char
   | T_int
   | T_int16
+  | T_int8
   | T_int64
+  | T_int128
   | T_uint
   | T_uint16
   | T_uint64
+  | T_uint128
   | T_float
   | T_double
   | T_string
@@ -63,12 +66,15 @@ let unit = T_builtin T_unit
 let bool = T_builtin T_bool
 let byte = T_builtin T_byte
 let char = T_builtin T_char
+let int8 = T_builtin T_int8
 let int16 = T_builtin T_int16
 let int = T_builtin T_int
 let int64 = T_builtin T_int64
+let int128 = T_builtin T_int128
 let uint = T_builtin T_uint
 let uint16 = T_builtin T_uint16
 let uint64 = T_builtin T_uint64
+let uint128 = T_builtin T_uint128
 let float = T_builtin T_float
 let double = T_builtin T_double
 let string = T_builtin T_string
@@ -248,11 +254,14 @@ let rec sexp_of_t = function
   | T_builtin T_byte -> (Atom "Byte" : S.t)
   | T_builtin T_char -> (Atom "Char" : S.t)
   | T_builtin T_int -> (Atom "Int" : S.t)
+  | T_builtin T_int8 -> (Atom "Int8" : S.t)
   | T_builtin T_int16 -> (Atom "Int16" : S.t)
   | T_builtin T_int64 -> (Atom "Int64" : S.t)
+  | T_builtin T_int128 -> (Atom "Int128" : S.t)
   | T_builtin T_uint -> (Atom "UInt" : S.t)
   | T_builtin T_uint16 -> (Atom "UInt16" : S.t)
   | T_builtin T_uint64 -> (Atom "UInt64" : S.t)
+  | T_builtin T_uint128 -> (Atom "UInt128" : S.t)
   | T_builtin T_float -> (Atom "Float" : S.t)
   | T_builtin T_double -> (Atom "Double" : S.t)
   | T_builtin T_string -> (Atom "String" : S.t)
@@ -270,11 +279,14 @@ let tpath_of_builtin (t : builtin) =
   | T_byte -> B.type_path_byte
   | T_char -> B.type_path_char
   | T_int -> B.type_path_int
+  | T_int8 -> B.type_path_int8
   | T_int16 -> B.type_path_int16
   | T_int64 -> B.type_path_int64
+  | T_int128 -> B.type_path_int128
   | T_uint -> B.type_path_uint
   | T_uint16 -> B.type_path_uint16
   | T_uint64 -> B.type_path_uint64
+  | T_uint128 -> B.type_path_uint128
   | T_float -> B.type_path_float
   | T_double -> B.type_path_double
   | T_string -> B.type_path_string
@@ -300,8 +312,9 @@ let is_external t =
     match p with
     | Toplevel { pkg; _ } -> pkg <> !Basic_config.current_package
     | Constr { ty; tag = _ } -> tpath_is_external ty
-    | Tuple _ | T_unit | T_bool | T_byte | T_char | T_int | T_int16 | T_int64
-    | T_uint | T_uint16 | T_uint64 | T_float | T_double | T_string | T_option
+    | Tuple _ | T_unit | T_bool | T_byte | T_char | T_int | T_int8 | T_int16
+    | T_int64 | T_int128 | T_uint | T_uint16 | T_uint64 | T_uint128
+    | T_float | T_double | T_string | T_option
     | T_result | T_error_value_result | T_fixedarray | T_bytes | T_ref | T_error
       ->
         false

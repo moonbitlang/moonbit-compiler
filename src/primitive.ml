@@ -16,7 +16,19 @@
 module Constr_info = Basic_constr_info
 module Hash_string = Basic_hash_string
 
-type operand_type = I32 | I64 | U32 | U64 | F64 | F32 | U8 | U16 | I16
+type operand_type =
+  | I32
+  | I64
+  | U32
+  | U64
+  | F64
+  | F32
+  | U8
+  | U16
+  | I16
+  | I8
+  | I128
+  | U128
 and convert_kind = Convert | Saturate | Reinterpret
 and arith_operator = Add | Sub | Mul | Div | Mod | Neg | Sqrt | Abs
 and bitwise_operator = Not | And | Or | Xor | Shl | Shr | Ctz | Clz | Popcnt
@@ -100,6 +112,9 @@ include struct
      | U8 -> S.Atom "U8"
      | U16 -> S.Atom "U16"
      | I16 -> S.Atom "I16"
+     | I8 -> S.Atom "I8"
+     | I128 -> S.Atom "I128"
+     | U128 -> S.Atom "U128"
       : operand_type -> S.t)
 
   and sexp_of_convert_kind =
@@ -637,6 +652,8 @@ let compare_int = Pcompare I32
 let compare_int64 = Pcompare I64
 let compare_uint = Pcompare U32
 let compare_uint64 = Pcompare U64
+let compare_int128 = Pcompare I128
+let compare_uint128 = Pcompare U128
 let compare_bool = compare_int
 let compare_char = compare_int
 let compare_float = Pcompare F64
@@ -682,6 +699,18 @@ let le_double = Pcomparison { operand_type = F64; operator = Le }
 let gt_double = Pcomparison { operand_type = F64; operator = Gt }
 let lt_double = Pcomparison { operand_type = F64; operator = Lt }
 let ne_double = Pcomparison { operand_type = F64; operator = Ne }
+let equal_int128 = Pcomparison { operand_type = I128; operator = Eq }
+let equal_uint128 = Pcomparison { operand_type = U128; operator = Eq }
+let ge_int128 = Pcomparison { operand_type = I128; operator = Ge }
+let le_int128 = Pcomparison { operand_type = I128; operator = Le }
+let gt_int128 = Pcomparison { operand_type = I128; operator = Gt }
+let lt_int128 = Pcomparison { operand_type = I128; operator = Lt }
+let ne_int128 = Pcomparison { operand_type = I128; operator = Ne }
+let ge_uint128 = Pcomparison { operand_type = U128; operator = Ge }
+let le_uint128 = Pcomparison { operand_type = U128; operator = Le }
+let gt_uint128 = Pcomparison { operand_type = U128; operator = Gt }
+let lt_uint128 = Pcomparison { operand_type = U128; operator = Lt }
+let ne_uint128 = Pcomparison { operand_type = U128; operator = Ne }
 let add_string = Pccall { func_name = "add_string"; arity = 2 }
 let incref = Pccall { func_name = "incref"; arity = 1 }
 let incref_nullable = Pccall { func_name = "incref_nullable"; arity = 1 }
@@ -869,6 +898,95 @@ let prim_table =
       ("%i32_to_i16", Pconvert { from = I32; to_ = I16; kind = Convert });
       ("%i64_to_i16", Pconvert { from = I64; to_ = I16; kind = Convert });
       ("%byte_to_i16", Pconvert { from = U8; to_ = I16; kind = Convert });
+      ("%i8_to_i32", Pconvert { from = I8; to_ = I32; kind = Convert });
+      ("%i8_to_i64", Pconvert { from = I8; to_ = I64; kind = Convert });
+      ("%i8_to_byte", Pconvert { from = I8; to_ = U8; kind = Convert });
+      ("%i32_to_i8", Pconvert { from = I32; to_ = I8; kind = Convert });
+      ("%i64_to_i8", Pconvert { from = I64; to_ = I8; kind = Convert });
+      ("%byte_to_i8", Pconvert { from = U8; to_ = I8; kind = Convert });
+      ("%i32_to_i128", Pconvert { from = I32; to_ = I128; kind = Convert });
+      ("%i64_to_i128", Pconvert { from = I64; to_ = I128; kind = Convert });
+      ("%u32_to_i128", Pconvert { from = U32; to_ = I128; kind = Convert });
+      ("%u64_to_i128", Pconvert { from = U64; to_ = I128; kind = Convert });
+      ("%i8_to_f32", Pconvert { from = I8; to_ = F32; kind = Convert });
+      ("%i8_to_f64", Pconvert { from = I8; to_ = F64; kind = Convert });
+      ("%i8_to_u32", Pconvert { from = I8; to_ = U32; kind = Convert });
+      ("%i8_to_u64", Pconvert { from = I8; to_ = U64; kind = Convert });
+      ("%i8_to_i128", Pconvert { from = I8; to_ = I128; kind = Convert });
+      ("%i8_to_u128", Pconvert { from = I8; to_ = U128; kind = Convert });
+      ("%i8_add", Parith { operand_type = I8; operator = Add });
+      ("%i8_sub", Parith { operand_type = I8; operator = Sub });
+      ("%i8_mul", Parith { operand_type = I8; operator = Mul });
+      ("%i8_div", Parith { operand_type = I8; operator = Div });
+      ("%i8_mod", Parith { operand_type = I8; operator = Mod });
+      ("%i8_neg", Parith { operand_type = I8; operator = Neg });
+      ("%i8_lnot", Pbitwise { operand_type = I8; operator = Not });
+      ("%i8_land", Pbitwise { operand_type = I8; operator = And });
+      ("%i8_lor", Pbitwise { operand_type = I8; operator = Or });
+      ("%i8_lxor", Pbitwise { operand_type = I8; operator = Xor });
+      ("%i8_shl", Pbitwise { operand_type = I8; operator = Shl });
+      ("%i8_shr", Pbitwise { operand_type = I8; operator = Shr });
+      ("%i8_ctz", Pbitwise { operand_type = I8; operator = Ctz });
+      ("%i8_clz", Pbitwise { operand_type = I8; operator = Clz });
+      ("%i8_popcnt", Pbitwise { operand_type = I8; operator = Popcnt });
+      ("%i8_eq", Pcomparison { operand_type = I8; operator = Eq });
+      ("%i8_ne", Pcomparison { operand_type = I8; operator = Ne });
+      ("%i8_compare", Pcompare I8);
+      ("%byte_to_i128", Pconvert { from = U8; to_ = I128; kind = Convert });
+      ("%char_to_i128", Pconvert { from = I32; to_ = I128; kind = Convert });
+      ("%i128_to_i32", Pconvert { from = I128; to_ = I32; kind = Convert });
+      ("%i128_to_i64", Pconvert { from = I128; to_ = I64; kind = Convert });
+      ("%i128_to_u32", Pconvert { from = I128; to_ = U32; kind = Convert });
+      ("%i128_to_u64", Pconvert { from = I128; to_ = U64; kind = Convert });
+      ("%i128_to_byte", Pconvert { from = I128; to_ = U8; kind = Convert });
+      ("%i32_to_u128", Pconvert { from = I32; to_ = U128; kind = Convert });
+      ("%i64_to_u128", Pconvert { from = I64; to_ = U128; kind = Convert });
+      ("%u32_to_u128", Pconvert { from = U32; to_ = U128; kind = Convert });
+      ("%u64_to_u128", Pconvert { from = U64; to_ = U128; kind = Convert });
+      ("%byte_to_u128", Pconvert { from = U8; to_ = U128; kind = Convert });
+      ("%char_to_u128", Pconvert { from = I32; to_ = U128; kind = Convert });
+      ("%u128_to_i32", Pconvert { from = U128; to_ = I32; kind = Convert });
+      ("%u128_to_i64", Pconvert { from = U128; to_ = I64; kind = Convert });
+      ("%u128_to_u32", Pconvert { from = U128; to_ = U32; kind = Convert });
+      ("%u128_to_u64", Pconvert { from = U128; to_ = U64; kind = Convert });
+      ("%u128_to_byte", Pconvert { from = U128; to_ = U8; kind = Convert });
+      ("%i128.to_u128_reinterpret", Pconvert { from = I128; to_ = U128; kind = Reinterpret });
+      ("%u128.to_i128_reinterpret", Pconvert { from = U128; to_ = I128; kind = Reinterpret });
+      ("%i128_add", Parith { operand_type = I128; operator = Add });
+      ("%i128_sub", Parith { operand_type = I128; operator = Sub });
+      ("%i128_mul", Parith { operand_type = I128; operator = Mul });
+      ("%i128_div", Parith { operand_type = I128; operator = Div });
+      ("%i128_mod", Parith { operand_type = I128; operator = Mod });
+      ("%i128_neg", Parith { operand_type = I128; operator = Neg });
+      ("%i128_lnot", Pbitwise { operand_type = I128; operator = Not });
+      ("%i128_land", Pbitwise { operand_type = I128; operator = And });
+      ("%i128_lor", Pbitwise { operand_type = I128; operator = Or });
+      ("%i128_lxor", Pbitwise { operand_type = I128; operator = Xor });
+      ("%i128_shl", Pbitwise { operand_type = I128; operator = Shl });
+      ("%i128_shr", Pbitwise { operand_type = I128; operator = Shr });
+      ("%i128_ctz", Pbitwise { operand_type = I128; operator = Ctz });
+      ("%i128_clz", Pbitwise { operand_type = I128; operator = Clz });
+      ("%i128_popcnt", Pbitwise { operand_type = I128; operator = Popcnt });
+      ("%i128_eq", Pcomparison { operand_type = I128; operator = Eq });
+      ("%i128_ne", Pcomparison { operand_type = I128; operator = Ne });
+      ("%i128_compare", compare_int128);
+      ("%u128_add", Parith { operand_type = U128; operator = Add });
+      ("%u128_sub", Parith { operand_type = U128; operator = Sub });
+      ("%u128_mul", Parith { operand_type = U128; operator = Mul });
+      ("%u128_div", Parith { operand_type = U128; operator = Div });
+      ("%u128_mod", Parith { operand_type = U128; operator = Mod });
+      ("%u128_lnot", Pbitwise { operand_type = U128; operator = Not });
+      ("%u128_land", Pbitwise { operand_type = U128; operator = And });
+      ("%u128_lor", Pbitwise { operand_type = U128; operator = Or });
+      ("%u128_lxor", Pbitwise { operand_type = U128; operator = Xor });
+      ("%u128_shl", Pbitwise { operand_type = U128; operator = Shl });
+      ("%u128_shr", Pbitwise { operand_type = U128; operator = Shr });
+      ("%u128_ctz", Pbitwise { operand_type = U128; operator = Ctz });
+      ("%u128_clz", Pbitwise { operand_type = U128; operator = Clz });
+      ("%u128_popcnt", Pbitwise { operand_type = U128; operator = Popcnt });
+      ("%u128_eq", Pcomparison { operand_type = U128; operator = Eq });
+      ("%u128_ne", Pcomparison { operand_type = U128; operator = Ne });
+      ("%u128_compare", compare_uint128);
       ("%i32_to_i64", Pconvert { from = I32; to_ = I64; kind = Convert });
       ("%i32_to_f64", Pconvert { from = I32; to_ = F64; kind = Convert });
       ("%i64_to_i32", Pconvert { from = I64; to_ = I32; kind = Convert });
@@ -909,6 +1027,18 @@ let prim_table =
       ("%u64.to_u32", Pconvert { from = U64; to_ = U32; kind = Convert });
       ("%u64.to_i32", Pconvert { from = U64; to_ = I32; kind = Convert });
       ("%u64.to_f64", Pconvert { from = U64; to_ = F64; kind = Convert });
+      ("%i128_to_f64", Pconvert { from = I128; to_ = F64; kind = Convert });
+      ("%i128_to_f32", Pconvert { from = I128; to_ = F32; kind = Convert });
+      ("%u128_to_f64", Pconvert { from = U128; to_ = F64; kind = Convert });
+      ("%u128_to_f32", Pconvert { from = U128; to_ = F32; kind = Convert });
+      ("%f64_to_i128", Pconvert { from = F64; to_ = I128; kind = Convert });
+      ("%f32_to_i128", Pconvert { from = F32; to_ = I128; kind = Convert });
+      ("%f32_to_u128", Pconvert { from = F32; to_ = U128; kind = Convert });
+      ("%f32_to_i128_saturate", Pconvert { from = F32; to_ = I128; kind = Saturate });
+      ("%f32_to_u128_saturate", Pconvert { from = F32; to_ = U128; kind = Saturate });
+      ("%f64_to_i128_saturate", Pconvert { from = F64; to_ = I128; kind = Saturate });
+      ("%f64_to_u128", Pconvert { from = F64; to_ = U128; kind = Convert });
+      ("%f64_to_u128_saturate", Pconvert { from = F64; to_ = U128; kind = Saturate });
       ("%error.to_string", Perror_to_string);
       ("%any.to_string", Pany_to_string);
       ("%char.to_string", Pintrinsic Char_to_string);

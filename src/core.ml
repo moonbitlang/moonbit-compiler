@@ -3059,6 +3059,8 @@ let const ?(loc = ghost_loc_) (c : constant) =
      | C_string _ -> Stype.string
      | C_bytes _ -> Stype.bytes
      | C_bigint _ -> Stype.bigint
+     | C_int128 _ -> Stype.int128
+     | C_uint128 _ -> Stype.uint128
    in
    Cexpr_const { c; ty; loc_ = loc }
     : expr)

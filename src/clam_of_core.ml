@@ -197,6 +197,7 @@ let rec transl_expr ~name_hint ~mtype_defs ~addr_tbl ~type_defs ~object_methods
                let extra : Clam.get_item_extra =
                  let elem = Mtype.get_fixedarray_elem_exn arr_type in
                  if Mtype.is_uninit elem then Need_non_null_cast
+                 else if elem = T_int8 then Need_signed_info { signed = true }
                  else if elem = T_int16 then Need_signed_info { signed = true }
                  else if elem = T_uint16 then
                    Need_signed_info { signed = false }
@@ -689,6 +690,8 @@ let rec transl_expr ~name_hint ~mtype_defs ~addr_tbl ~type_defs ~object_methods
                    | C_double _ -> Primitive.equal_float64
                    | C_bool _ -> Primitive.equal_bool
                    | C_bigint _ -> assert false
+                   | C_int128 _ -> Primitive.equal_int128
+                   | C_uint128 _ -> Primitive.equal_uint128
                    | C_string _ -> assert false
                    | C_bytes _ -> Primitive.Pbytesequal
                  in
@@ -1055,6 +1058,9 @@ let make_object_wrapper ~mtype_defs ~type_defs ~addr_tbl ~object_methods
     | T_fixedarray _ -> assert false
     | T_bytes -> assert false
     | T_uint16 -> assert false
+    | T_int8 -> assert false
+    | T_int128 -> assert false
+    | T_uint128 -> assert false
     | T_byte -> assert false
     | T_uint -> assert false
     | T_bool -> assert false

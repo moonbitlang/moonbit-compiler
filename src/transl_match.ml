@@ -169,6 +169,8 @@ let make_range_if obj lo hi ~inclusive ~ifso ~ifnot =
      | C_uint _ -> U32
      | C_int64 _ -> I64
      | C_uint64 _ -> U64
+     | C_int128 _ -> I128
+     | C_uint128 _ -> U128
      | C_float _ -> F32
      | C_double _ -> F64
      | C_bytes _ -> assert false

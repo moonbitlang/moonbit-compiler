@@ -36,11 +36,14 @@ type t =
   | T_bool
   | T_unit
   | T_byte
+  | T_int8
   | T_int16
   | T_uint16
   | T_int64
+  | T_int128
   | T_uint
   | T_uint64
+  | T_uint128
   | T_float
   | T_double
   | T_string
@@ -67,8 +70,11 @@ include struct
      | T_bool -> S.Atom "T_bool"
      | T_unit -> S.Atom "T_unit"
      | T_byte -> S.Atom "T_byte"
+     | T_int8 -> S.Atom "T_int8"
      | T_int16 -> S.Atom "T_int16"
+     | T_int128 -> S.Atom "T_int128"
      | T_uint16 -> S.Atom "T_uint16"
+     | T_uint128 -> S.Atom "T_uint128"
      | T_int64 -> S.Atom "T_int64"
      | T_uint -> S.Atom "T_uint"
      | T_uint64 -> S.Atom "T_uint64"
@@ -161,15 +167,17 @@ end
 
 let is_numeric (t : t) =
   match t with
-  | T_unit | T_int | T_uint | T_char | T_bool | T_byte | T_int16 | T_uint16
-  | T_int64 | T_uint64 | T_float | T_double ->
+  | T_unit | T_int | T_uint | T_char | T_bool | T_byte | T_int8 | T_int16
+  | T_uint16 | T_int64 | T_int128 | T_uint64 | T_uint128 | T_float | T_double
+    ->
       true
   | T_optimized_option { elem } -> (
       match elem with
-      | T_char | T_bool | T_byte | T_unit | T_int | T_uint | T_int16 | T_uint16
-        ->
+      | T_char | T_bool | T_byte | T_unit | T_int | T_uint | T_int8 | T_int16
+        | T_uint16 ->
           true
-      | T_int64 | T_uint64 | T_float | T_double | T_optimized_option _ | T_bytes
+      | T_int64 | T_int128 | T_uint64 | T_uint128 | T_float | T_double
+      | T_optimized_option _ | T_bytes
       | T_string | T_func _ | T_raw_func _ | T_tuple _ | T_fixedarray _
       | T_maybe_uninit _ | T_constr _ | T_trait _ | T_any _
       | T_error_value_result _ ->
@@ -405,8 +413,9 @@ let find_trait_exn (stype_defs : Typing_info.stype_defs) (pkg : string)
 
 let is_optimizable_option_elem t mtype_defs =
   match t with
-  | T_char | T_bool | T_int | T_uint | T_unit | T_byte | T_int16 | T_uint16
-  | T_string | T_bytes | T_tuple _ | T_fixedarray _ | T_trait _ ->
+  | T_char | T_bool | T_int | T_uint | T_unit | T_byte | T_int8 | T_int16
+  | T_uint16 | T_int128 | T_uint128 | T_string | T_bytes | T_tuple _
+  | T_fixedarray _ | T_trait _ ->
       true
   | T_constr id -> (
       match Id_hash.find_opt mtype_defs id with
@@ -432,8 +441,11 @@ let from_stype (stype : Stype.t) ~(stype_defs : Typing_info.stype_defs)
       | T_builtin T_bool -> T_bool
       | T_builtin T_byte -> T_byte
       | T_builtin T_char -> T_char
+      | T_builtin T_int8 -> T_int8
       | T_builtin T_int16 -> T_int16
+      | T_builtin T_int128 -> T_int128
       | T_builtin T_uint16 -> T_uint16
+      | T_builtin T_uint128 -> T_uint128
       | T_builtin T_int -> T_int
       | T_builtin T_int64 -> T_int64
       | T_builtin T_uint -> T_uint
@@ -507,7 +519,8 @@ let from_stype (stype : Stype.t) ~(stype_defs : Typing_info.stype_defs)
               match go func_ty with
               | T_func { params; return } -> T_raw_func { params; return }
               | ( T_raw_func _ | T_int | T_char | T_bool | T_unit | T_byte
-                | T_int16 | T_uint16 | T_int64 | T_uint | T_uint64 | T_float
+                | T_int8 | T_int16 | T_uint16 | T_int64 | T_int128 | T_uint
+                | T_uint64 | T_uint128 | T_float
                 | T_double | T_string | T_bytes | T_constr _
                 | T_optimized_option _ | T_tuple _ | T_fixedarray _ | T_trait _
                 | T_any _ | T_maybe_uninit _ | T_error_value_result _ ) as ty ->
@@ -540,8 +553,9 @@ let from_stype (stype : Stype.t) ~(stype_defs : Typing_info.stype_defs)
               [@@local]
           in
           match type_constructor with
-          | T_int | T_char | T_bool | T_byte | T_unit | T_int16 | T_uint16
-          | T_int64 | T_uint | T_uint64 | T_float | T_double | T_bytes
+          | T_int | T_char | T_bool | T_byte | T_unit | T_int8 | T_int16
+          | T_uint16 | T_int64 | T_int128 | T_uint | T_uint64 | T_uint128
+          | T_float | T_double | T_bytes
           | T_string ->
               assert false
           | T_error -> T_constr error_mid
@@ -625,8 +639,9 @@ let from_stype (stype : Stype.t) ~(stype_defs : Typing_info.stype_defs)
                   let id = id ^ "." ^ name_ in
                   Id_hash.replace mtype_defs.defs id Variant_constr;
                   T_error_value_result { id; ok; err }
-              | ( T_int | T_char | T_bool | T_unit | T_byte | T_int16 | T_uint16
-                | T_int64 | T_uint | T_uint64 | T_float | T_double | T_string
+              | ( T_int | T_char | T_bool | T_unit | T_byte | T_int8 | T_int16
+                | T_uint16 | T_int64 | T_int128 | T_uint | T_uint64 | T_uint128
+                | T_float | T_double | T_string
                 | T_bytes | T_optimized_option _ | T_func _ | T_raw_func _
                 | T_tuple _ | T_fixedarray _ | T_trait _ | T_any _
                 | T_maybe_uninit _ ) as ty ->
@@ -766,8 +781,9 @@ let from_stype (stype : Stype.t) ~(stype_defs : Typing_info.stype_defs)
 let is_func (t : t) =
   (match t with
    | T_func _ -> true
-   | T_raw_func _ | T_int | T_char | T_bool | T_unit | T_byte | T_int16
-   | T_uint16 | T_int64 | T_uint | T_uint64 | T_float | T_double | T_string
+   | T_raw_func _ | T_int | T_char | T_bool | T_unit | T_byte | T_int8
+   | T_int16 | T_uint16 | T_int64 | T_int128 | T_uint | T_uint64 | T_uint128
+   | T_float | T_double | T_string
    | T_bytes | T_constr _ | T_optimized_option _ | T_tuple _ | T_fixedarray _
    | T_trait _ | T_any _ | T_maybe_uninit _ | T_error_value_result _ ->
        false
@@ -784,13 +800,16 @@ let get_fixedarray_elem_exn (t : t) =
    | T_double -> assert false
    | T_uint64 -> assert false
    | T_int64 -> assert false
+   | T_int8 -> assert false
    | T_int16 -> assert false
+   | T_int128 -> assert false
    | T_unit -> assert false
    | T_char -> assert false
    | T_int -> assert false
    | T_bool -> assert false
    | T_byte -> assert false
    | T_uint16 -> assert false
+   | T_uint128 -> assert false
    | T_uint -> assert false
    | T_float -> assert false
    | T_string -> assert false
@@ -805,7 +824,8 @@ let is_uninit (t : t) =
   (match t with
    | T_maybe_uninit _ -> true
    | T_func _ | T_raw_func _ | T_int | T_char | T_bool | T_unit | T_byte
-   | T_int16 | T_uint16 | T_int64 | T_uint | T_uint64 | T_float | T_double
+   | T_int8 | T_int16 | T_uint16 | T_int64 | T_int128 | T_uint | T_uint64
+   | T_uint128 | T_float | T_double
    | T_string | T_bytes | T_constr _ | T_optimized_option _ | T_tuple _
    | T_fixedarray _ | T_trait _ | T_any _ | T_error_value_result _ ->
        false
@@ -823,16 +843,17 @@ let get_optimized_option_kind (t : t) =
        match elem with
        | T_char | T_byte | T_bool | T_unit | T_int16 | T_uint16 ->
            Optimized_to_int
-       | T_int | T_uint -> Optimized_to_int64
+       | T_int | T_uint | T_int8 -> Optimized_to_int64
        | T_int64 | T_uint64 | T_func _ | T_raw_func _ -> assert false
        | T_float | T_double | T_any _ | T_optimized_option _ | T_maybe_uninit _
        | T_error_value_result _ ->
            assert false
        | T_string | T_bytes | T_tuple _ | T_fixedarray _ | T_trait _
-       | T_constr _ ->
+       | T_int128 | T_uint128 | T_constr _ ->
            Optimized_ref)
-   | T_char | T_byte | T_int16 | T_uint16 | T_bool | T_unit | T_int | T_uint
-   | T_int64 | T_uint64 | T_float | T_double | T_string | T_bytes | T_func _
+   | T_char | T_byte | T_int8 | T_int16 | T_uint16 | T_bool | T_unit | T_int
+   | T_uint | T_int64 | T_int128 | T_uint64 | T_uint128 | T_float | T_double
+   | T_string | T_bytes | T_func _
    | T_raw_func _ | T_tuple _ | T_fixedarray _ | T_constr _ | T_trait _
    | T_any _ | T_maybe_uninit _ | T_error_value_result _ ->
        Not_optimized

@@ -35,6 +35,9 @@ let specialize (qual_name : Basic_qual_ident.t) (ty_args : Core.typ array) =
            | `Float -> Some Primitive.lt_float
            | `Char -> Some Primitive.lt_int
            | `Byte | `Int16 | `UInt16 -> Some Primitive.lt_int
+           | `Int8 -> Some Primitive.lt_int
+           | `Int128 -> Some Primitive.lt_int128
+           | `UInt128 -> Some Primitive.lt_uint128
            | `Other -> None)
        | "op_le" -> (
            match Type.classify_as_builtin ty_args.(0) with
@@ -46,6 +49,9 @@ let specialize (qual_name : Basic_qual_ident.t) (ty_args : Core.typ array) =
            | `Double -> Some Primitive.le_double
            | `Char -> Some Primitive.le_int
            | `Byte | `Int16 | `UInt16 -> Some Primitive.le_int
+           | `Int8 -> Some Primitive.le_int
+           | `Int128 -> Some Primitive.le_int128
+           | `UInt128 -> Some Primitive.le_uint128
            | `Other -> None)
        | "op_ge" -> (
            match Type.classify_as_builtin ty_args.(0) with
@@ -57,6 +63,9 @@ let specialize (qual_name : Basic_qual_ident.t) (ty_args : Core.typ array) =
            | `Double -> Some Primitive.ge_double
            | `Char -> Some Primitive.ge_int
            | `Byte | `Int16 | `UInt16 -> Some Primitive.ge_int
+           | `Int8 -> Some Primitive.ge_int
+           | `Int128 -> Some Primitive.ge_int128
+           | `UInt128 -> Some Primitive.ge_uint128
            | `Other -> None)
        | "op_gt" -> (
            match Type.classify_as_builtin ty_args.(0) with
@@ -68,6 +77,9 @@ let specialize (qual_name : Basic_qual_ident.t) (ty_args : Core.typ array) =
            | `Double -> Some Primitive.gt_double
            | `Char -> Some Primitive.gt_int
            | `Byte | `Int16 | `UInt16 -> Some Primitive.gt_int
+           | `Int8 -> Some Primitive.gt_int
+           | `Int128 -> Some Primitive.gt_int128
+           | `UInt128 -> Some Primitive.gt_uint128
            | `Other -> None)
        | "op_notequal" -> (
            match Type.classify_as_builtin ty_args.(0) with
@@ -79,6 +91,9 @@ let specialize (qual_name : Basic_qual_ident.t) (ty_args : Core.typ array) =
            | `Double -> Some Primitive.ne_double
            | `Char -> Some Primitive.ne_int
            | `Byte | `Int16 | `UInt16 -> Some Primitive.ne_int
+           | `Int8 -> Some Primitive.ne_int
+           | `Int128 -> Some Primitive.ne_int128
+           | `UInt128 -> Some Primitive.ne_uint128
            | `Other -> None)
        | _ -> None)
    | _ -> None

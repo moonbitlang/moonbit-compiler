@@ -93,6 +93,7 @@ let compile_arith (ty : Primitive.operand_type) (op : Primitive.arith_operator)
    | U16 -> assert false
    | U8 -> assert false
    | I16 -> assert false
+   | I8 | I128 | U128 -> assert false
     : instr)
 
 let compile_convert (kind : Primitive.convert_kind)
@@ -109,7 +110,7 @@ let compile_convert (kind : Primitive.convert_kind)
           | F64 -> F64_convert_i32_s @: rest
           | U8 -> I32_const 255l @: I32_and @: rest
           | U16 | I16 -> I32_const 65535l @: I32_and @: rest
-          | U64 | U32 -> assert false)
+          | U64 | U32 | I8 | I128 | U128 -> assert false)
       | I64 -> (
           match to_ with
           | I32 -> I32_wrap_i64 @: rest
@@ -118,7 +119,7 @@ let compile_convert (kind : Primitive.convert_kind)
           | F64 -> F64_convert_i64_s @: rest
           | U8 -> I32_wrap_i64 @: I32_const 255l @: I32_and @: rest
           | U16 | I16 -> I32_wrap_i64 @: I32_const 65535l @: I32_and @: rest
-          | U64 | U32 -> assert false)
+          | U64 | U32 | I8 | I128 | U128 -> assert false)
       | F32 -> (
           match to_ with
           | I32 -> I32_trunc_f32_s @: rest
@@ -128,7 +129,7 @@ let compile_convert (kind : Primitive.convert_kind)
           | F32 -> assert false
           | F64 -> F64_promote_f32 @: rest
           | U8 -> I32_trunc_f32_s @: I32_const 255l @: I32_and @: rest
-          | U16 | I16 -> assert false)
+          | U16 | I16 | I8 | I128 | U128 -> assert false)
       | F64 -> (
           match to_ with
           | I32 -> I32_trunc_f64_s @: rest
@@ -138,14 +139,14 @@ let compile_convert (kind : Primitive.convert_kind)
           | F32 -> F32_demote_f64 @: rest
           | F64 -> assert false
           | U8 -> I32_trunc_f64_s @: I32_const 255l @: I32_and @: rest
-          | U16 | I16 -> assert false)
+          | U16 | I16 | I8 | I128 | U128 -> assert false)
       | U8 -> (
           match to_ with
           | I32 | U16 | I16 -> rest
           | I64 -> I64_extend_i32_s @: rest
           | F64 -> F64_convert_i32_s @: rest
           | F32 -> F32_convert_i32_s @: rest
-          | U64 | U32 | U8 -> assert false)
+          | U64 | U32 | U8 | I8 | I128 | U128 -> assert false)
       | U16 -> (
           match to_ with
           | I32 -> rest
@@ -153,7 +154,7 @@ let compile_convert (kind : Primitive.convert_kind)
           | F64 -> assert false
           | F32 -> assert false
           | U8 -> I32_const 255l @: I32_and @: rest
-          | U64 | U32 | U16 | I16 -> assert false)
+          | U64 | U32 | U16 | I16 | I8 | I128 | U128 -> assert false)
       | I16 -> (
           match to_ with
           | I32 -> I32_extend_16_s @: rest
@@ -161,20 +162,21 @@ let compile_convert (kind : Primitive.convert_kind)
           | F64 -> assert false
           | F32 -> assert false
           | U8 -> I32_const 255l @: I32_and @: rest
-          | U64 | U32 | U16 | I16 -> assert false)
+          | U64 | U32 | U16 | I16 | I8 | I128 | U128 -> assert false)
       | U32 -> (
           match to_ with
           | U32 -> assert false
           | F32 -> F32_convert_i32_u @: rest
           | F64 -> F64_convert_i32_u @: rest
           | U64 | I64 -> I64_extend_i32_u @: rest
-          | I32 | U8 | U16 | I16 -> assert false)
+          | I32 | U8 | U16 | I16 | I8 | I128 | U128 -> assert false)
       | U64 -> (
           match to_ with
           | F32 -> F32_convert_i64_u @: rest
           | F64 -> F64_convert_i64_u @: rest
           | U32 | I32 -> I32_wrap_i64 @: rest
-          | U64 | I64 | U8 | U16 | I16 -> assert false))
+          | U64 | I64 | U8 | U16 | I16 | I8 | I128 | U128 -> assert false)
+      | I8 | I128 | U128 -> assert false)
   | Saturate -> (
       match from with
       | F32 -> (
@@ -184,7 +186,7 @@ let compile_convert (kind : Primitive.convert_kind)
           | I64 -> I64_trunc_sat_f32_s @: rest
           | U64 -> I64_trunc_sat_f32_u @: rest
           | U8 -> I32_trunc_sat_f32_u @: I32_const 255l @: I32_and @: rest
-          | F32 | F64 | U16 | I16 -> assert false)
+          | F32 | F64 | U16 | I16 | I8 | I128 | U128 -> assert false)
       | F64 -> (
           match to_ with
           | I64 -> I64_trunc_sat_f64_s @: rest
@@ -192,37 +194,49 @@ let compile_convert (kind : Primitive.convert_kind)
           | I32 -> I32_trunc_sat_f64_s @: rest
           | U32 -> I32_trunc_sat_f64_u @: rest
           | U8 -> I32_trunc_sat_f64_u @: I32_const 255l @: I32_and @: rest
-          | F32 | F64 | U16 | I16 -> assert false)
-      | I32 | U32 | I64 | U64 | U8 | I16 | U16 -> assert false)
+          | F32 | F64 | U16 | I16 | I8 | I128 | U128 -> assert false)
+      | I32 | U32 | I64 | U64 | U8 | I16 | U16 | I8 | I128 | U128 ->
+          assert false)
   | Reinterpret -> (
       match from with
       | F32 -> (
           match to_ with
           | I32 -> I32_reinterpret_f32 @: rest
-          | I64 | F32 | F64 | U64 | U32 | U8 | U16 | I16 -> assert false)
+          | I64 | F32 | F64 | U64 | U32 | U8 | U16 | I16 | I8 | I128 | U128
+            ->
+              assert false)
       | F64 -> (
           match to_ with
           | I64 -> I64_reinterpret_f64 @: rest
-          | I32 | F32 | F64 | U64 | U32 | U8 | U16 | I16 -> assert false)
+          | I32 | F32 | F64 | U64 | U32 | U8 | U16 | I16 | I8 | I128 | U128
+            ->
+              assert false)
       | I64 -> (
           match to_ with
           | F64 -> F64_reinterpret_i64 @: rest
           | U64 -> rest
-          | I32 | I64 | F32 | U32 | U8 | U16 | I16 -> assert false)
+          | I32 | I64 | F32 | U32 | U8 | U16 | I16 | I8 | I128 | U128 ->
+              assert false)
       | U64 -> (
           match to_ with
           | I64 -> rest
-          | I32 | F32 | F64 | U64 | U32 | U8 | U16 | I16 -> assert false)
+          | I32 | F32 | F64 | U64 | U32 | U8 | U16 | I16 | I8 | I128 | U128
+            ->
+              assert false)
       | I32 -> (
           match to_ with
           | F32 -> F32_reinterpret_i32 @: rest
           | U32 -> rest
-          | I32 | I64 | U8 | F64 | U64 | U16 | I16 -> assert false)
+          | I32 | I64 | U8 | F64 | U64 | U16 | I16 | I8 | I128 | U128 ->
+              assert false)
       | U32 -> (
           match to_ with
           | I32 -> rest
-          | U32 | I64 | U8 | F32 | F64 | U64 | U16 | I16 -> assert false)
-      | U8 | U16 | I16 -> assert false)
+          | U32 | I64 | U8 | F32 | F64 | U64 | U16 | I16 | I8 | I128 | U128
+            ->
+              assert false)
+      | U8 | U16 | I16 -> assert false
+      | I8 | I128 | U128 -> assert false)
 
 let compile_bitwise (ty : Primitive.operand_type)
     (op : Primitive.bitwise_operator) (rest : instr list) =
@@ -254,6 +268,7 @@ let compile_bitwise (ty : Primitive.operand_type)
   | U16 -> assert false
   | U8 -> assert false
   | I16 -> assert false
+  | I8 | I128 | U128 -> assert false
   | U32 -> (
       match op with
       | Not -> int_const (-1) @: I32_xor @: rest
@@ -338,6 +353,7 @@ let compile_comparison (ty : Primitive.operand_type) (op : Primitive.comparison)
        | Ne -> I64_ne)
    | U16 -> assert false
    | I16 -> assert false
+   | I8 | I128 | U128 -> assert false
     : instr)
 
 let compile_int_switch ~(result_ty : Ast.valtype list) ~(obj : instr)

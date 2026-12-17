@@ -25,11 +25,14 @@ type t =
   | T_byte
   | T_char
   | T_int
+  | T_int8
   | T_int16
   | T_int64
+  | T_int128
   | T_uint
   | T_uint16
   | T_uint64
+  | T_uint128
   | T_float
   | T_double
   | T_string
@@ -75,12 +78,18 @@ include struct
           | T_int, T_int -> 0
           | T_int, _ -> -1
           | _, T_int -> 1
+          | T_int8, T_int8 -> 0
+          | T_int8, _ -> -1
+          | _, T_int8 -> 1
           | T_int16, T_int16 -> 0
           | T_int16, _ -> -1
           | _, T_int16 -> 1
           | T_int64, T_int64 -> 0
           | T_int64, _ -> -1
           | _, T_int64 -> 1
+          | T_int128, T_int128 -> 0
+          | T_int128, _ -> -1
+          | _, T_int128 -> 1
           | T_uint, T_uint -> 0
           | T_uint, _ -> -1
           | _, T_uint -> 1
@@ -90,6 +99,9 @@ include struct
           | T_uint64, T_uint64 -> 0
           | T_uint64, _ -> -1
           | _, T_uint64 -> 1
+          | T_uint128, T_uint128 -> 0
+          | T_uint128, _ -> -1
+          | _, T_uint128 -> 1
           | T_float, T_float -> 0
           | T_float, _ -> -1
           | _, T_float -> 1
@@ -183,11 +195,14 @@ include struct
         | T_byte -> Ppx_base.hash_fold_int hsv 2
         | T_char -> Ppx_base.hash_fold_int hsv 3
         | T_int -> Ppx_base.hash_fold_int hsv 4
+        | T_int8 -> Ppx_base.hash_fold_int hsv 24
         | T_int16 -> Ppx_base.hash_fold_int hsv 5
         | T_int64 -> Ppx_base.hash_fold_int hsv 6
+        | T_int128 -> Ppx_base.hash_fold_int hsv 25
         | T_uint -> Ppx_base.hash_fold_int hsv 7
         | T_uint16 -> Ppx_base.hash_fold_int hsv 8
         | T_uint64 -> Ppx_base.hash_fold_int hsv 9
+        | T_uint128 -> Ppx_base.hash_fold_int hsv 26
         | T_float -> Ppx_base.hash_fold_int hsv 10
         | T_double -> Ppx_base.hash_fold_int hsv 11
         | T_string -> Ppx_base.hash_fold_int hsv 12
@@ -298,6 +313,9 @@ include struct
           | T_int, T_int -> true
           | T_int, _ -> false
           | _, T_int -> false
+          | T_int8, T_int8 -> true
+          | T_int8, _ -> false
+          | _, T_int8 -> false
           | T_int16, T_int16 -> true
           | T_int16, _ -> false
           | _, T_int16 -> false
@@ -307,12 +325,18 @@ include struct
           | T_uint, T_uint -> true
           | T_uint, _ -> false
           | _, T_uint -> false
+          | T_int128, T_int128 -> true
+          | T_int128, _ -> false
+          | _, T_int128 -> false
           | T_uint16, T_uint16 -> true
           | T_uint16, _ -> false
           | _, T_uint16 -> false
           | T_uint64, T_uint64 -> true
           | T_uint64, _ -> false
           | _, T_uint64 -> false
+          | T_uint128, T_uint128 -> true
+          | T_uint128, _ -> false
+          | _, T_uint128 -> false
           | T_float, T_float -> true
           | T_float, _ -> false
           | _, T_float -> false
@@ -406,11 +430,14 @@ let rec name_aux ~compress ~cur_pkg_name = function
   | T_byte -> "Byte"
   | T_char -> "Char"
   | T_int -> "Int"
+  | T_int8 -> "Int8"
   | T_int16 -> "Int16"
   | T_int64 -> "Int64"
+  | T_int128 -> "Int128"
   | T_uint -> "UInt"
   | T_uint16 -> "UInt16"
   | T_uint64 -> "UInt64"
+  | T_uint128 -> "UInt128"
   | T_float -> "Float"
   | T_double -> "Double"
   | T_string -> "String"
@@ -521,11 +548,14 @@ let rec get_pkg t =
   | T_byte -> "moonbitlang/core/byte"
   | T_char -> "moonbitlang/core/char"
   | T_int -> "moonbitlang/core/int"
+  | T_int8 -> "moonbitlang/core/int8"
   | T_int16 -> "moonbitlang/core/int16"
   | T_int64 -> "moonbitlang/core/int64"
+  | T_int128 -> "moonbitlang/core/int128"
   | T_uint -> "moonbitlang/core/uint"
   | T_uint16 -> "moonbitlang/core/uint16"
   | T_uint64 -> "moonbitlang/core/uint64"
+  | T_uint128 -> "moonbitlang/core/uint128"
   | T_float -> "moonbitlang/core/float"
   | T_double -> "moonbitlang/core/double"
   | T_string -> "moonbitlang/core/string"
@@ -547,8 +577,11 @@ let rec get_base_id t =
   | T_bool -> "Bool"
   | T_byte -> "Byte"
   | T_char -> "Char"
+  | T_int8 -> "Int8"
   | T_int16 -> "Int16"
+  | T_int128 -> "Int128"
   | T_uint16 -> "UInt16"
+  | T_uint128 -> "UInt128"
   | T_int -> "Int"
   | T_int64 -> "Int64"
   | T_uint -> "UInt"
@@ -571,8 +604,9 @@ let pkg_of_toplevel_id (id : toplevel_id) =
 
 let can_be_extended_from_builtin t =
   match t with
-  | Tuple _ | T_unit | T_bool | T_byte | T_char | T_int | T_int16 | T_int64
-  | T_uint | T_uint16 | T_uint64 | T_float | T_double | T_string | T_option
+  | Tuple _ | T_unit | T_bool | T_byte | T_char | T_int | T_int8 | T_int16
+  | T_int64 | T_int128 | T_uint | T_uint16 | T_uint64 | T_uint128 | T_float
+  | T_double | T_string | T_option
   | T_result | T_bytes | T_fixedarray | T_ref | T_error | T_error_value_result
     ->
       true
@@ -586,10 +620,13 @@ module Builtin = struct
   let type_path_byte = T_byte
   let type_path_char = T_char
   let type_path_int = T_int
+  let type_path_int8 = T_int8
   let type_path_int16 = T_int16
   let type_path_int64 = T_int64
   let type_path_uint = T_uint
   let type_path_uint16 = T_uint16
+  let type_path_int128 = T_int128
+  let type_path_uint128 = T_uint128
   let type_path_uint64 = T_uint64
   let type_path_float = T_float
   let type_path_double = T_double

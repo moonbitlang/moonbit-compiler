@@ -878,8 +878,8 @@ and check_pat (pat : Syntax.pattern) (ty : Stype.t) ~(tvar_env : Tvar_env.t)
        (match Stype.type_repr ty with
        | T_builtin b -> (
            match b with
-           | T_byte | T_int16 | T_uint16 | T_char | T_int | T_int64 | T_uint
-           | T_uint64 ->
+           | T_byte | T_int8 | T_int16 | T_uint16 | T_char | T_int | T_int64
+           | T_int128 | T_uint128 | T_uint | T_uint64 ->
                ()
            | T_float | T_double | T_unit | T_bool | T_bytes | T_string ->
                invalid_type ())

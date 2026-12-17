@@ -25,6 +25,7 @@ module Syntax = Parsing_syntax
 module UInt32 = Basic_uint32
 module UInt64 = Basic_uint64
 module Bigint = Basic_bigint
+module Int128 = Basic_int128
 module Constr_info = Basic_constr_info
 
 type build_context = Exec of { is_main_loc : Loc.t } | Lib | SingleFile
@@ -774,6 +775,26 @@ let typing_constant ~(expect_ty : Stype.t option) (c : Syntax.constant) ~loc
       else (Stype.byte, C_byte { v; repr = Some repr })
        : Stype.t * Constant.t)
    in
+   let check_int8_literal v ~repr =
+     (if v < -128 || v > 127 then (
+        overflow repr;
+        (Stype.int8, C_int { v = 0l; repr = Some repr }))
+      else (Stype.int8, C_int { v = Int32.of_int v; repr = Some repr })
+       : Stype.t * Constant.t)
+   in
+   let check_int128_literal c ~repr ~signed =
+     (match Int128.of_string_opt ~signed c with
+      | Some v ->
+          ( (if signed then Stype.int128 else Stype.uint128),
+            (if signed then C_int128 { v; repr = Some repr }
+             else C_uint128 { v; repr = Some repr }) )
+      | None ->
+          overflow repr;
+          ( (if signed then Stype.int128 else Stype.uint128),
+            (if signed then C_int128 { v = Int128.zero; repr = Some repr }
+             else C_uint128 { v = Int128.zero; repr = Some repr }) )
+       : Stype.t * Constant.t)
+   in
    let check_short_literal v ~repr ~signed =
      (if signed then
         if v < -32768 || v > 32767 then (
@@ -840,18 +861,32 @@ let typing_constant ~(expect_ty : Stype.t option) (c : Syntax.constant) ~loc
            | None ->
                overflow c;
                (Stype.byte, C_int { v = 0l; repr = Some c }))
+       | T_builtin T_int8, Const_int c -> (
+           match int_of_string_opt c with
+           | Some v -> check_int8_literal v ~repr:c
+           | None ->
+               overflow c;
+               (Stype.int8, C_int { v = 0l; repr = Some c }))
        | T_builtin T_int16, Const_int c -> (
            match int_of_string_opt c with
            | Some v -> check_short_literal v ~repr:c ~signed:true
            | None ->
                overflow c;
                (Stype.int16, C_int { v = 0l; repr = Some c }))
+       | T_builtin T_int128, Const_int c ->
+           check_int128_literal c ~repr:c ~signed:true
+       | T_builtin T_uint128, Const_int c ->
+           check_int128_literal c ~repr:c ~signed:false
        | T_builtin T_uint16, Const_int c -> (
            match int_of_string_opt c with
            | Some v -> check_short_literal v ~repr:c ~signed:false
            | None ->
                overflow c;
                (Stype.uint16, C_int { v = 0l; repr = Some c }))
+       | T_builtin T_int128, Const_bigint c ->
+           check_int128_literal c ~repr:c ~signed:true
+       | T_builtin T_uint128, Const_bigint c ->
+           check_int128_literal c ~repr:c ~signed:false
        | _, Const_byte c -> check_byte_literal c.byte_val ~repr:c.byte_repr
        | T_builtin T_uint, Const_int c | _, Const_uint c -> (
            match UInt32.of_string_opt c with
@@ -928,6 +963,16 @@ let typed_constant_to_syntax_constant = function
   | C_bigint { v; repr } ->
       Const_bigint
         (match repr with Some repr -> repr | None -> Bigint.to_string v)
+  | C_int128 { v; repr } ->
+      Const_int
+        (match repr with
+        | Some repr -> repr
+        | None -> Int128.to_string ~signed:true v)
+  | C_uint128 { v; repr } ->
+      Const_uint
+        (match repr with
+        | Some repr -> repr
+        | None -> Int128.to_string ~signed:false v)
 
 type func_type = Method of Syntax.typ option | Regular_func
 
@@ -958,7 +1003,10 @@ let check_stub_type ~(language : string option) (typ : Typedtree.typ)
        | T_builtin T_bool
        | T_builtin T_byte
        | T_builtin T_int16
+       | T_builtin T_int8
+       | T_builtin T_int128
        | T_builtin T_uint16
+       | T_builtin T_uint128
        | T_builtin T_char
        | T_builtin T_int64
        | T_builtin T_float
@@ -987,8 +1035,9 @@ let check_stub_type ~(language : string option) (typ : Typedtree.typ)
                  | T_builtin builtin -> (
                      match builtin with
                      | T_int | T_int64 | T_double -> None
-                     | T_unit | T_byte | T_int16 | T_uint16 | T_bytes | T_uint64
-                     | T_string | T_uint | T_bool | T_char | T_float ->
+                     | T_unit | T_byte | T_int8 | T_int16 | T_uint16 | T_bytes
+                     | T_uint64 | T_int128 | T_uint128 | T_string | T_uint
+                     | T_bool | T_char | T_float ->
                          Some (Errors.invalid_stub_type loc))
                  | _ -> Some (Errors.invalid_stub_type loc)))
        | T_constr { type_constructor = p; tys = _ } -> (
@@ -1008,7 +1057,10 @@ let check_stub_type ~(language : string option) (typ : Typedtree.typ)
              | T_builtin T_bool
              | T_builtin T_byte
              | T_builtin T_int16
+             | T_builtin T_int8
+             | T_builtin T_int128
              | T_builtin T_uint16
+             | T_builtin T_uint128
              | T_builtin T_char
              | T_builtin T_int64
              | T_builtin T_uint
