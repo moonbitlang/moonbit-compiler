@@ -3757,6 +3757,35 @@ and parse_type (state : parse_state) =
                          | _ :: _ ->
                              let loc_ = loc_start_with state loc_start in
                              Ptype_tuple { tys; loc_ })))
+             | LBRACE ->
+                 let loc_start = peek_loc_start state in
+                 expected_token (Token_kind T_LBRACE) state;
+                 let rec parse_anon_fields acc =
+                   match peek_token state with
+                   | RBRACE -> List.rev acc
+                   | _ -> (
+                       let field = parse_field_decl state in
+                       let acc = field :: acc in
+                       match peek_token state with
+                       | COMMA ->
+                           skip_this state;
+                           parse_anon_fields acc
+                       | SEMI _ ->
+                           skip_this state;
+                           parse_anon_fields acc
+                       | RBRACE -> List.rev acc
+                       | other ->
+                           let other_loc = peek_location state in
+                           add_error_failed_to_parse state other
+                             "`,`, `;` or `}` in anonymous struct type"
+                             other_loc;
+                           let _ = parser_panic state in
+                           List.rev acc)
+                 in
+                 let fields = parse_anon_fields [] in
+                 expected_token (Token_kind T_RBRACE) state;
+                 let loc_ = loc_start_with state loc_start in
+                 Ptype_anon_struct { fields; loc_ }
              | UNDERSCORE ->
                  let loc_ = peek_location state in
                  expected_token (Token_kind T_UNDERSCORE) state;

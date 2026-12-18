@@ -64,6 +64,8 @@ let make ~type_defs ~trait_defs ~trait_alias =
                     result := name :: !result
               | Ldot _ -> ())
           | Ptype_option { ty; _ } -> go ty
+          | Ptype_anon_struct { fields; _ } ->
+              Lst.iter fields ~f:(fun (f : Syntax.field_decl) -> go f.field_ty)
           | Ptype_object { lid = Lident name } ->
               if not (Hashset_string.mem exclude name) then
                 result := name :: !result

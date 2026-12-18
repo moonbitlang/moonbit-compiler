@@ -29,6 +29,7 @@ module Constr_info = Basic_constr_info
 
 type build_context = Exec of { is_main_loc : Loc.t } | Lib | SingleFile
 
+module Absolute_loc = Loc
 module Loc = Rloc
 
 let type_of_constant (c : Syntax.constant) =
@@ -210,6 +211,129 @@ let typing_type ~(allow_partial : bool) ~(allow_private : bool)
                 is_alias_ = false;
               },
             generic_ )
+      | Ptype_anon_struct { fields; loc_ } ->
+          (* Anonymous structs are structural: the synthetic type constructor
+             only records the sorted field names (and mutability), while the
+             field types are stored as type arguments. Thus
+             `{ id: Int, name: String }` and `{ name: String, id: Int }`
+             share the same Type_path, and generic instantiations such as
+             `{ value: T }[Int]` coincide with `{ value: Int }`. *)
+          let resolved_fields =
+            List.map
+              (fun (f : Syntax.field_decl) ->
+                let sty, _tast_ty, is_generic = go f.field_ty in
+                (f, sty, is_generic))
+              fields
+          in
+          (match
+             Basic_duplicate_check.check_duplicate_by fields (fun f ->
+                 f.Syntax.field_name.label)
+           with
+          | Some { field_name = { label = name; loc_ }; _ } ->
+              add_error (Errors.field_duplicate ~name ~loc:loc_)
+          | None -> ());
+          let sorted_fields =
+            List.sort
+              (fun ((f1 : Syntax.field_decl), _, _)
+                   ((f2 : Syntax.field_decl), _, _) ->
+                String.compare f1.field_name.label f2.field_name.label)
+              resolved_fields
+          in
+          let anon_id =
+            Type_path.anon_struct_prefix
+            ^ String.concat "$"
+                (List.map
+                   (fun ((f : Syntax.field_decl), _, _) ->
+                     (if f.field_mut then "!" else "") ^ f.field_name.label)
+                   sorted_fields)
+          in
+          let pkg = !Basic_config.current_package in
+          let anon_path = Type_path.toplevel_type ~pkg anon_id in
+          let usage_tys = List.map (fun (_, sty, _) -> sty) sorted_fields in
+          let generic_ = List.exists (fun (_, _, g) -> g) resolved_fields in
+          let anon_ty : Stype.t =
+            Stype.T_constr
+              {
+                type_constructor = anon_path;
+                tys = usage_tys;
+                generic_;
+                is_suberror_ = false;
+              }
+          in
+          (match Global_env.All_types.find_type_by_path types anon_path with
+          | Some _ -> ()
+          | None ->
+              let ty_params =
+                Tvar_env.of_list_mapi sorted_fields (fun i _ ->
+                    let name = "F" ^ Int.to_string i in
+                    let typ : Stype.t =
+                      Stype.Tparam { index = i; name_ = name }
+                    in
+                    Tvar_env.tparam_info ~name ~typ ~constraints:[]
+                      ~loc:Loc.no_location)
+              in
+              let all_labels =
+                List.map
+                  (fun ((f : Syntax.field_decl), _, _) -> f.field_name.label)
+                  sorted_fields
+              in
+              let record_ty : Stype.t =
+                Stype.T_constr
+                  {
+                    type_constructor = anon_path;
+                    tys = Tvar_env.get_types ty_params;
+                    generic_ = not (Tvar_env.is_empty ty_params);
+                    is_suberror_ = false;
+                  }
+              in
+              let fields_info =
+                List.mapi
+                  (fun i ((f : Syntax.field_decl), _, _) ->
+                    let field : Typedecl_info.field =
+                      {
+                        field_name = f.field_name.label;
+                        pos = i;
+                        ty_field = (Tvar_env.find_by_index_exn ty_params i).typ;
+                        ty_record = record_ty;
+                        mut = f.field_mut;
+                        vis = Read_write;
+                        all_labels;
+                        ty_params_ = ty_params;
+                        label_loc_ = Absolute_loc.no_location;
+                        loc_ = Absolute_loc.no_location;
+                      }
+                    in
+                    field)
+                  sorted_fields
+              in
+              let decl : Typedecl_info.t =
+                {
+                  ty_constr = anon_path;
+                  ty_arity = Array.length ty_params;
+                  ty_desc =
+                    Record_type
+                      { fields = fields_info; has_private_field_ = false };
+                  ty_vis = Vis_fully_pub;
+                  ty_params_ = ty_params;
+                  ty_loc_ = Absolute_loc.no_location;
+                  ty_doc_ = Docstring.empty;
+                  ty_attrs = [];
+                  ty_is_only_tag_enum_ = false;
+                  ty_is_suberror_ = false;
+                }
+              in
+              Global_env.All_types.add_type types anon_id decl);
+          let tast_ty : Typedtree.typ =
+            Typedtree.Tname
+              {
+                constr = { lid = Ldot { pkg; id = anon_id }; loc_ };
+                params = [];
+                ty = anon_ty;
+                is_alias_ = false;
+                loc_;
+              }
+          in
+          (anon_ty, tast_ty, generic_)
       | Ptype_object ({ lid; loc_ } as constr) -> (
           let check_object_safety ~name object_safety =
             match
@@ -1368,6 +1492,8 @@ let add_newtype_dep (newtype_deps : string list Basic_hash_string.t)
         | No_error_typ | Default_error_typ _ -> ())
     | Ptype_tuple { tys } -> Lst.iter tys ~f:go
     | Ptype_option { ty; _ } -> go ty
+    | Ptype_anon_struct { fields; _ } ->
+        Lst.iter fields ~f:(fun (f : Syntax.field_decl) -> go f.field_ty)
     | Ptype_object _ -> ()
     | Ptype_any _ -> ()
   in

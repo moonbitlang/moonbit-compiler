@@ -37,6 +37,9 @@ let rec type_has_hole (typ : Syntax.typ) =
   | Ptype_tuple { tys } -> Lst.exists tys type_has_hole
   | Ptype_name { tys; _ } -> Lst.exists tys type_has_hole
   | Ptype_option { ty; _ } -> type_has_hole ty
+  | Ptype_anon_struct { fields; _ } ->
+      Lst.exists fields (fun (f : Syntax.field_decl) ->
+          type_has_hole f.field_ty)
   | Ptype_object _ -> false
 
 type deriver =

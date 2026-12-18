@@ -24,6 +24,16 @@ type printer_ctx = {
 let make_ctx type_param_names =
   { type_var_names = []; type_var_ctr = 0; type_param_names }
 
+let is_anon_struct_name = Basic_type_path.is_anon_struct_id
+
+let anon_struct_fields_of_name name =
+  let prefix = Basic_type_path.anon_struct_prefix in
+  let rest =
+    String.sub name (String.length prefix)
+      (String.length name - String.length prefix)
+  in
+  if rest = "" then [] else String.split_on_char '$' rest
+
 let type_to_string_aux (ctx : printer_ctx) (ty : Stype.t) =
   let name_of_type_var (var : Stype.t) =
     match List.assq_opt var ctx.type_var_names with
@@ -60,6 +70,32 @@ let type_to_string_aux (ctx : printer_ctx) (ty : Stype.t) =
     | T_constr { type_constructor = T_local { toplevel_id = _; name }; tys = _ }
       ->
         append name
+    | T_constr
+        {
+          type_constructor = Toplevel { id; _ };
+          tys;
+        }
+      when is_anon_struct_name id ->
+        append "{";
+        let rec go_fields specs tys first =
+          match (specs, tys) with
+          | spec :: specs, ty :: tys ->
+              if not first then append ", ";
+              let label, is_mut =
+                if String.length spec > 0 && spec.[0] = '!' then
+                  ( String.sub spec 1 (String.length spec - 1),
+                    true )
+                else (spec, false)
+              in
+              if is_mut then append "mut ";
+              append label;
+              append ": ";
+              go ty;
+              go_fields specs tys false
+          | _ -> ()
+        in
+        go_fields (anon_struct_fields_of_name id) tys true;
+        append "}"
     | T_constr { type_constructor = c; tys = args } -> (
         append (Type_path_util.name c);
         match args with
