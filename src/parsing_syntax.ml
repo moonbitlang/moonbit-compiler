@@ -1153,6 +1153,7 @@ include struct
       }
     | Ptype_option of { ty : typ; loc_ : location; question_loc : location }
     | Ptype_object of constrid_loc
+    | Ptype_anon_struct of { fields : field_decl list; loc_ : location }
 
   and pattern =
     | Ppat_alias of { pat : pattern; alias : binder; loc_ : location }
@@ -3252,6 +3253,18 @@ include struct
              let _visitors_r0 = self#visit_constrid_loc env _visitors_c0 in
              self#visit_inline_tuple env "Ptype_object" [ _visitors_r0 ]
 
+        method visit_Ptype_anon_struct :
+            _ -> field_decl list -> location -> S.t =
+          fun env ->
+            fun _visitors_ffields ->
+             fun _visitors_floc_ ->
+              let _visitors_r0 =
+                self#visit_list self#visit_field_decl env _visitors_ffields
+              in
+              let _visitors_r1 = self#visit_location env _visitors_floc_ in
+              self#visit_inline_record env "Ptype_anon_struct"
+                [ ("fields", _visitors_r0); ("loc_", _visitors_r1) ]
+
         method visit_typ : _ -> typ -> S.t =
           fun env ->
             fun _visitors_this ->
@@ -3288,6 +3301,13 @@ include struct
                    _visitors_fquestion_loc
              | Ptype_object _visitors_c0 ->
                  self#visit_Ptype_object env _visitors_c0
+             | Ptype_anon_struct
+                 {
+                   fields = _visitors_ffields;
+                   loc_ = _visitors_floc_;
+                 } ->
+                 self#visit_Ptype_anon_struct env _visitors_ffields
+                   _visitors_floc_
 
         method visit_Ppat_alias : _ -> pattern -> binder -> location -> S.t =
           fun env ->
@@ -6536,6 +6556,19 @@ include struct
              let _visitors_r0 = self#visit_constrid_loc env _visitors_c0 in
              ()
 
+        method visit_Ptype_anon_struct :
+            _ -> field_decl list -> location -> unit =
+          fun env ->
+            fun _visitors_ffields ->
+             fun _visitors_floc_ ->
+              let _visitors_r0 =
+                (fun _visitors_this ->
+                  Basic_lst.iter _visitors_this ~f:(self#visit_field_decl env))
+                  _visitors_ffields
+              in
+              let _visitors_r1 = (fun _visitors_this -> ()) _visitors_floc_ in
+              ()
+
         method visit_typ : _ -> typ -> unit =
           fun env ->
             fun _visitors_this ->
@@ -6572,6 +6605,13 @@ include struct
                    _visitors_fquestion_loc
              | Ptype_object _visitors_c0 ->
                  self#visit_Ptype_object env _visitors_c0
+             | Ptype_anon_struct
+                 {
+                   fields = _visitors_ffields;
+                   loc_ = _visitors_floc_;
+                 } ->
+                 self#visit_Ptype_anon_struct env _visitors_ffields
+                   _visitors_floc_
 
         method visit_Ppat_alias : _ -> pattern -> binder -> location -> unit =
           fun env ->
@@ -10153,6 +10193,22 @@ include struct
              let _visitors_r0 = self#visit_constrid_loc env _visitors_c0 in
              Ptype_object _visitors_r0
 
+        method visit_Ptype_anon_struct :
+            _ -> field_decl list -> location -> typ =
+          fun env ->
+            fun _visitors_ffields ->
+             fun _visitors_floc_ ->
+              let _visitors_r0 =
+                (fun _visitors_this ->
+                  Basic_lst.map _visitors_this (self#visit_field_decl env))
+                  _visitors_ffields
+              in
+              let _visitors_r1 =
+                (fun _visitors_this -> _visitors_this) _visitors_floc_
+              in
+              Ptype_anon_struct
+                { fields = _visitors_r0; loc_ = _visitors_r1 }
+
         method visit_typ : _ -> typ -> typ =
           fun env ->
             fun _visitors_this ->
@@ -10189,6 +10245,13 @@ include struct
                    _visitors_fquestion_loc
              | Ptype_object _visitors_c0 ->
                  self#visit_Ptype_object env _visitors_c0
+             | Ptype_anon_struct
+                 {
+                   fields = _visitors_ffields;
+                   loc_ = _visitors_floc_;
+                 } ->
+                 self#visit_Ptype_anon_struct env _visitors_ffields
+                   _visitors_floc_
 
         method visit_Ppat_alias : _ -> pattern -> binder -> location -> pattern
             =
@@ -12236,5 +12299,6 @@ let loc_of_type_expression te =
   | Ptype_tuple { loc_; _ }
   | Ptype_name { loc_; _ }
   | Ptype_option { loc_; _ }
-  | Ptype_object { loc_; _ } ->
+  | Ptype_object { loc_; _ }
+  | Ptype_anon_struct { loc_; _ } ->
       loc_

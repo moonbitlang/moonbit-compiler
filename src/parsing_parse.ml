@@ -131,9 +131,9 @@ let parse_segment ~diagnostics segment =
      let hand_diag = Diagnostics.make () in
      let state = Parser_core.init_state ~diagnostics:hand_diag segment in
      let hand_output = Parser_main.parse_toplevel state in
-     if Diagnostics.has_fatal_errors hand_diag then
-       Diagnostics.merge_into diagnostics hand_diag
-     else Diagnostics.merge_into diagnostics menhir_diag;
+     (* When the hand-rolled parser succeeds, discard the Menhir parse
+        error so syntax supported only by the fallback parser is accepted. *)
+     Diagnostics.merge_into diagnostics hand_diag;
      hand_output)
     : Syntax.impls)
 
@@ -215,7 +215,7 @@ let impl_of_segments ~diagnostics ?name ~docstrings ~transform
                      handrolled_ast
                  | false, true ->
                      report_inconsistency false true;
-                     Diagnostics.merge_into diagnostics menhir_diagnostics;
+                     Diagnostics.merge_into diagnostics handrolled_diagnostics;
                      handrolled_ast
                  | true, false ->
                      report_inconsistency true false;

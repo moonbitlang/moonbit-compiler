@@ -320,6 +320,10 @@ let get_methods_object_safety (decl : Syntax.trait_decl) =
                  | Error_typ { ty = ty_err } -> check_no_self reason ty_err)
              | Ptype_any _ -> ()
              | Ptype_option { ty; _ } -> check_no_self reason ty
+             | Ptype_anon_struct { fields; _ } ->
+                 Basic_lst.iter fields ~f:(fun
+                     (f : Syntax.field_decl) ->
+                   check_no_self reason f.field_ty)
              | Ptype_object _ -> ()
            in
            try

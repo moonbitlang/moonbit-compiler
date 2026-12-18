@@ -50,6 +50,12 @@ and toplevel_id =
   | T_method of { self_typ : t; name : string }
   | T_ext_method of { trait : t; self_typ : t; name : string }
 
+let anon_struct_prefix = "__moonbit_anon_struct$"
+
+let is_anon_struct_id id =
+  String.length id >= String.length anon_struct_prefix
+  && String.sub id 0 (String.length anon_struct_prefix) = anon_struct_prefix
+
 include struct
   let _ = fun (_ : t) -> ()
   let _ = fun (_ : toplevel_id) -> ()
@@ -121,9 +127,14 @@ include struct
           | T_error, _ -> -1
           | _, T_error -> 1
           | Toplevel _a__003_, Toplevel _b__004_ -> (
-              match Stdlib.compare (_a__003_.pkg : string) _b__004_.pkg with
-              | 0 -> Stdlib.compare (_a__003_.id : string) _b__004_.id
-              | n -> n)
+              if
+                is_anon_struct_id _a__003_.id
+                && is_anon_struct_id _b__004_.id
+              then Stdlib.compare (_a__003_.id : string) _b__004_.id
+              else
+                match Stdlib.compare (_a__003_.pkg : string) _b__004_.pkg with
+                | 0 -> Stdlib.compare (_a__003_.id : string) _b__004_.id
+                | n -> n)
           | Toplevel _, _ -> -1
           | _, Toplevel _ -> 1
           | T_local _a__005_, T_local _b__006_ -> (
@@ -201,8 +212,10 @@ include struct
         | Toplevel _ir ->
             let hsv = Ppx_base.hash_fold_int hsv 20 in
             let hsv =
-              let hsv = hsv in
-              Ppx_base.hash_fold_string hsv _ir.pkg
+              if is_anon_struct_id _ir.id then hsv
+              else
+                let hsv = hsv in
+                Ppx_base.hash_fold_string hsv _ir.pkg
             in
             Ppx_base.hash_fold_string hsv _ir.id
         | T_local _ir ->
@@ -344,9 +357,14 @@ include struct
           | T_error, _ -> false
           | _, T_error -> false
           | Toplevel _a__021_, Toplevel _b__022_ ->
-              Stdlib.( && )
-                (Stdlib.( = ) (_a__021_.pkg : string) _b__022_.pkg)
-                (Stdlib.( = ) (_a__021_.id : string) _b__022_.id)
+              if
+                is_anon_struct_id _a__021_.id
+                && is_anon_struct_id _b__022_.id
+              then Stdlib.( = ) (_a__021_.id : string) _b__022_.id
+              else
+                Stdlib.( && )
+                  (Stdlib.( = ) (_a__021_.pkg : string) _b__022_.pkg)
+                  (Stdlib.( = ) (_a__021_.id : string) _b__022_.id)
           | Toplevel _, _ -> false
           | _, Toplevel _ -> false
           | T_local _a__023_, T_local _b__024_ ->
@@ -422,7 +440,8 @@ let rec name_aux ~compress ~cur_pkg_name = function
   | T_ref -> "Ref"
   | T_error -> "Error"
   | Toplevel { pkg; id } -> (
-      if pkg = "" then id
+      if is_anon_struct_id id then id
+      else if pkg = "" then id
       else
         match cur_pkg_name with
         | Some pkg_name when pkg = pkg_name -> id
